@@ -2,6 +2,8 @@
 
 Der Plan folgt CRISP-DM. Die sechs Phasen beschreiben Arbeitsziele und Ergebnisse. Wenn eine spätere Phase eine Annahme infrage stellt, kehre zur passenden früheren Phase zurück und dokumentiere die Änderung. [CRISP-DM-Übersicht von IBM](https://www.ibm.com/docs/en/spss-modeler/saas?topic=dm-crisp-help-overview)
 
+Die erste Modellstufe lässt sich gemäß [README](README.md#logistische-regression-ausführen) lokal ausführen. Ihre Auswertung steht nach dem Training in `artifacts/logistic/report.md`. Der Plan beschreibt auch die anschließende Stufe für die Rabatthöhe.
+
 ## 1. Fachliches Verständnis (Business Understanding)
 
 Ziel ist eine Entscheidungshilfe für die Frage, ob sich das Warten auf einen Steam-Rabatt in den nächsten 30 Tagen lohnen könnte. Die Prognose gilt je kostenpflichtigem Spiel im EUR-Datensatz. Ihr Nutzen wird anhand der Kalibrierung der Wahrscheinlichkeiten und der Fehler bei der Rabatthöhe im Vergleich zu einfachen Baselines bewertet.
@@ -90,6 +92,7 @@ Steamworks unterscheidet den Abstand zwischen Rabatten von Sperrfristen nach Rel
 
 - **Lokal ausführbaren Ablauf liefern.** Stelle einen reproduzierbaren Python-Einstiegspunkt für Datenprüfung, Training und Prognose bereit. Dokumentiere die Befehle, Abhängigkeiten und Ausgabepfade. Speichere zu jedem Modell Datenstand, Kalenderstand, Konfiguration und Splitgrenzen.
 - **Prognose exportieren.** Erzeuge eine CSV mit `app_id`, `name`, `as_of_date`, den drei Modellausgaben und einem Status bei unzureichender Datenbasis. Prüfe, dass Wahrscheinlichkeiten in `[0, 1]` und Rabatthöhen in `[0, 100]` liegen. Gleiche die Ausgaben für einen historischen Stichtag stichprobenartig mit dem Backtest ab.
+- **Aktuellen Preisstand nutzen.** Verwende bei `predict --latest` den letzten beobachteten Preisstand je Spiel, einschließlich des letzten Beobachtungstags. Exportiere das tatsächliche Datum, die Basis `latest_observation` und die Grenzen des 30-Tage-Fensters. Der gemeinsame Stichtag mit `--as-of`, das Training und der Backtest verwenden vollständig abgedeckte Tage.
 - **Aktualisierung beschreiben.** Dokumentiere, wie neue Preisexporte und Sale-Ankündigungen eingelesen werden. Prüfe bei neuen Datenständen die Abdeckung, den Anteil fehlender Prognosen und nach Ablauf des Prognosefensters die Vorhersagefehler. Halte fest, wann eine erneute Evaluierung oder ein erneutes Training sinnvoll ist.
 
 **Ergebnis der Phase:** Lokal wiederholbarer Prognoselauf mit dokumentiertem CSV-Export und Anleitung zur Pflege.
