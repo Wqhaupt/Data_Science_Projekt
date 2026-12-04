@@ -47,6 +47,8 @@ Halte Ziel, Mehrwert, Kaufentscheidung und ML-Aufgaben im Machine Learning Canva
 
 Lege einen versionierten Sale-Kalender an, beispielsweise `Data/calendars/steam_events.csv`. Der Kalender benötigt `event_id`, `event_type`, `event_name`, `starts_at`, `ends_at`, `known_at`, `source_url` und optional `publisher_key` oder eine Liste verifizierter App-IDs. Nutze belegte, jahresspezifische Termine. `known_at` ist der Zeitpunkt, zu dem der jeweilige Termin oder die Teilnahme öffentlich nachvollziehbar war. Bewahre bei Terminänderungen die alte Fassung und den Zeitpunkt der Änderung auf. Unbekannte Abdeckung bleibt von der Information unterscheidbar, dass kein Termin vorliegt.
 
+Im historischen Kalender gilt bei einem belegten Saisontermin ohne belegte Vorankündigung der Starttag als `known_at`. Dadurch zählen solche Termine erst ab Beginn der Aktion als bekannt. `ends_at` enthält den Kalendertag, an dem die Aktion endet, auch wenn sie im Laufe des Tages ausläuft.
+
 | Merkmalsgruppe | Erste Umsetzung |
 | --- | --- |
 | Spiel und bisherige Rabatte | Spielalter, verfügbare Beobachtungsdauer, Tage seit Beginn und Ende der letzten bestätigten Aktion, Anzahl bestätigter Starts in den letzten 30/90/365 Tagen, letzte und typische Rabatttiefe. Verwende nur bis `t` bestätigte Ereignisse. |
