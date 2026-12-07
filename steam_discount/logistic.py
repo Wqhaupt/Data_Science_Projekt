@@ -9,13 +9,13 @@ import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import average_precision_score, brier_score_loss, log_loss
+from sklearn.metrics import average_precision_score, brier_score_loss, f1_score, log_loss, roc_auc_score, roc_curve
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.preprocessing import StandardScaler
 
 from steam_discount.dataset import (
-    CALENDAR_FEATURES, HORIZON, HISTORY_FEATURES, PEER_FEATURES, PUBLISHER_CALENDAR_FEATURES,
-    SEASONAL_FEATURES, Split, calendar_features, publisher_calendar_features, rows_as_of, training_rows,
+    HORIZON, HISTORY_FEATURES, SEASONAL_FEATURES, Split, annual_features,
+    known_season_days, rows_as_of, training_rows,
 )
 from steam_discount.history import DAY
 
@@ -26,44 +26,16 @@ from matplotlib import pyplot as plt
 
 SEED = 42
 REGULARIZATION = (0.01, 0.1, 1.0, 10.0)
-VARIANTS = {
-    "price_history": (HISTORY_FEATURES, False),
-    "annual_pattern": (HISTORY_FEATURES + SEASONAL_FEATURES, False),
-    "seasonal": (HISTORY_FEATURES + SEASONAL_FEATURES + CALENDAR_FEATURES, False),
-    "publisher_peers": (HISTORY_FEATURES + SEASONAL_FEATURES + CALENDAR_FEATURES + PEER_FEATURES, False),
-    "publisher_events": (
-        HISTORY_FEATURES + SEASONAL_FEATURES + CALENDAR_FEATURES + PEER_FEATURES
-        + PUBLISHER_CALENDAR_FEATURES,
-        False,
-    ),
-    "with_catalog_snapshot": (
-        HISTORY_FEATURES + SEASONAL_FEATURES + CALENDAR_FEATURES + PEER_FEATURES
-        + PUBLISHER_CALENDAR_FEATURES + ["age_days"],
-        True,
-    ),
-}
+MODEL_FEATURES = HISTORY_FEATURES + SEASONAL_FEATURES
 
 
 def write_json(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
 
 
-def matrix(frame, genre_names):
-    genres = {
-        f"genre:{genre}": frame["genres"].map(lambda values: int(genre in values))
-        for genre in genre_names
-    }
-    return frame.assign(**genres)
-
-
-def build_model(numeric, use_catalog, genre_names, c):
-    transforms = [("numeric", StandardScaler(), numeric)]
-    if use_catalog:
-        transforms.append(("publisher", OneHotEncoder(handle_unknown="ignore", min_frequency=30), ["publisher"]))
-        if genre_names:
-            transforms.append(("genres", "passthrough", [f"genre:{key}" for key in genre_names]))
+def build_model(c):
     return Pipeline([
-        ("features", ColumnTransformer(transforms)),
+        ("features", ColumnTransformer([("numeric", StandardScaler(), MODEL_FEATURES)])),
         ("logistic", LogisticRegression(C=c, max_iter=1500, random_state=SEED)),
     ])
 
@@ -120,7 +92,7 @@ def plot_calibration(path, predictions):
         ax.plot(points["mean_probability"], points["actual_rate"], marker="o", label=name)
         results.append(points.assign(model=column).reset_index(names="bin"))
     ax.set(
-        title="Kalibrierung im chronologischen Abschlusstest",
+        title="Kalibrierung im historischen Backtest",
         xlabel="Mittlere prognostizierte Wahrscheinlichkeit",
         ylabel="Beobachteter Rabattanteil", xlim=(0, 1), ylim=(0, 1),
     )
@@ -128,6 +100,34 @@ def plot_calibration(path, predictions):
     fig.savefig(path / "calibration.png", dpi=160)
     plt.close(fig)
     pd.concat(results).to_csv(path / "calibration.csv", index=False)
+
+
+def evaluate_classification(path, predictions):
+    target = predictions["label"]
+    probability = predictions["discount_probability_30d"]
+    threshold = 0.5
+    predicted_positive = probability >= threshold
+    roc_auc = float(roc_auc_score(target, probability))
+    fpr, tpr, _ = roc_curve(target, probability)
+
+    fig, ax = plt.subplots(figsize=(6.4, 4.5), layout="constrained")
+    ax.plot(fpr, tpr, color="#1565a7", label=f"Logistische Regression (AUC {roc_auc:.3f})")
+    ax.plot([0, 1], [0, 1], color="0.55", linestyle="--", label="Zufallsreferenz")
+    ax.scatter(predicted_positive[target == 0].mean(), predicted_positive[target == 1].mean(),
+               color="#a83423", zorder=3, label=f"Schwellenwert {threshold:.0%}")
+    ax.set(
+        title="ROC-Kurve im historischen Backtest",
+        xlabel="Falsch-Positiv-Rate (1 − Spezifität)",
+        ylabel="Richtig-Positiv-Rate (Sensitivität)", xlim=(0, 1), ylim=(0, 1),
+    )
+    ax.legend(loc="lower right")
+    fig.savefig(path / "roc.png", dpi=160)
+    plt.close(fig)
+    return {
+        "threshold": threshold,
+        "f1": float(f1_score(target, predicted_positive, zero_division=0)),
+        "roc_auc": roc_auc,
+    }
 
 
 def report_block(frame):
@@ -139,38 +139,42 @@ def report_block(frame):
         "positives": int(valid["label"].sum()),
         "excluded_rows_by_reason": frame.loc[frame["label"].isna(), "label_status"].value_counts().to_dict(),
         "seasonal_rows": int((valid["season_days"] > 0).sum()),
-        "publisher_calendar_rows": int(((valid["publisher_sale_days"] > 0) | (valid["publisher_sale_active"] > 0)).sum()),
     }
 
 
 def write_report(out, report):
     split, blocks, result = report["split"], report["blocks"], report["test_metrics"]
     selected = report["selected"]
+    classification = report["classification"]
     lines = [
         "# Logistische Regression für Steam-Rabatte",
         "",
         "Ziel ist der Beginn mindestens einer bestätigten Preisaktion an Tag 1 bis 30.",
         "Die Bewertung verwendet aus SteamDB-Preisverläufen abgeleitete Labels.",
+        "Das Modell verwendet die Preishistorie und die Position im Jahresverlauf. "
+        "Der Sale-Kalender liefert die saisonabhängige Baseline und die Vergleichsgruppen.",
+        "Die früheren Modellvergleiche und die Prüfung der Nachkalibrierung stehen "
+        "im [CRISP-DM-Plan](../../MODEL_PLAN.md#entscheidungsweg-zum-grundmodell).",
         "",
         "## Chronologischer 70/15/15-Split",
         "",
         f"Abgedeckte Kalendertage: {split['first']} bis {split['last']}. "
         f"Validierung ab {split['validation']}, Test ab {split['test']}.",
         "",
-        "| Block | Auswertbare Fenster | Positive Fenster | Spiele | Mit bekanntem Saisontermin | Mit bekanntem Publisher-Sale |",
-        "| --- | ---: | ---: | ---: | ---: | ---: |",
+        "| Block | Auswertbare Fenster | Positive Fenster | Spiele | Mit bekanntem Saisontermin |",
+        "| --- | ---: | ---: | ---: | ---: |",
     ]
     for key, value in blocks.items():
         lines.append(
             f"| {key} | {value['usable_rows']} | {value['positives']} | {value['games_with_labels']} "
-            f"| {value['seasonal_rows']} | {value['publisher_calendar_rows']} |"
+            f"| {value['seasonal_rows']} |"
         )
     lines += [
         "",
-        "## Abschlusstest",
+        "## Historischer Backtest",
         "",
-        f"Die Validierung nach Brier Score wählte `{selected['variant']}` mit `C={selected['C']}` "
-        "unter den Modellen mit Saison- und Publisher-Merkmalen.",
+        f"Für `{selected['variant']}` ergab die Modellauswahl mit `C={selected['C']}` "
+        f"den niedrigsten Brier Score ({selected['brier']:.4f}).",
         "Average Precision fasst die Precision-Recall-Kurve zusammen.",
         "",
         "| Modell | Brier Score ↓ | Log Loss ↓ | Average Precision ↑ |",
@@ -179,22 +183,25 @@ def write_report(out, report):
     for name, scores in result.items():
         lines.append(f"| {name} | {scores['brier']:.4f} | {scores['log_loss']:.4f} | {scores['average_precision']:.4f} |")
     if result["logistic"]["brier"] >= min(result[name]["brier"] for name in ("historical_rate", "season_rate")):
-        assessment = "Im Abschlusstest erreichte mindestens eine Baseline einen niedrigeren oder gleichen Brier Score."
+        assessment = "Im Backtest erreichte mindestens eine Baseline einen niedrigeren oder gleichen Brier Score."
     else:
-        assessment = "Im Abschlusstest lag der Brier Score der Regression unter beiden Baselines."
+        assessment = "Im Backtest lag der Brier Score der Regression unter beiden Baselines."
     lines += [
         "", assessment, "",
         "Die Teilgruppen und die Sensitivitätsprüfung mit nicht überlappenden Fenstern stehen in `metrics.json`.",
         "Die Kalibrierung ist in `calibration.png` dargestellt.",
+        f"Der F1-Score bei einem Schwellenwert von {classification['threshold']:.0%} beträgt {classification['f1']:.4f}.",
+        f"Die ROC-AUC beträgt {classification['roc_auc']:.4f}. [ROC-Kurve](roc.png)",
         "",
         "## Grenzen",
         "",
+        "- Der Testblock wurde bereits für frühere Modellversionen ausgewertet. "
+        "Eine unabhängige abschließende Bewertung benötigt spätere, bisher ungenutzte Preisdaten.",
         "- Bestätigte Rabatte werden über eine Rückkehr zum vorherigen Preisniveau erkannt. "
         "Lange oder mehrstufige Preisänderungen können deshalb ausgeschlossen oder anders eingeordnet werden.",
         "- Die Quellzeitzone wird angenommen und kann beim Training geändert werden. "
         "Die letzte Preisbeobachtung begrenzt die belastbare Abdeckung pro Spiel.",
-        "- Offizielle Kalendereinträge sind selektiv belegt. Fehlende Ankündigungen bedeuten fehlende Information. "
-        "Publisher-Zuordnungen und Genres stammen aus dem aktuellen Stammdatenstand.",
+        "- Die Auswertung nach Sale-Terminen beruht auf den belegten Kalenderankündigungen.",
         "- Wöchentliche Fenster überlappen sich. Die Anzahl der Zeilen entspricht daher keiner ebenso großen "
         "Zahl unabhängiger Preisereignisse.",
     ]
@@ -217,34 +224,26 @@ def fit(games, histories, events, audit, out, inputs):
         if data["label"].nunique() != 2:
             raise ValueError(f"Der Block {key} enthält nicht beide Zielklassen")
 
-    genre_names = sorted({genre for row in train["genres"] for genre in row})
     baselines = get_baselines(train)
-    train_x, validation_x = matrix(train, genre_names), matrix(validation, genre_names)
     options, best, winner = [], None, None
-    for variant, (numeric, use_catalog) in VARIANTS.items():
-        for c in REGULARIZATION:
-            pipeline = build_model(numeric, use_catalog, genre_names, c)
-            pipeline.fit(train_x, train["label"])
-            result = metrics(validation["label"], pipeline.predict_proba(validation_x)[:, 1])
-            candidate = {"variant": variant, "C": c, **result}
-            options.append(candidate)
-            selectable = variant in {"publisher_peers", "publisher_events", "with_catalog_snapshot"}
-            if selectable and (
-                best is None or (candidate["brier"], candidate["log_loss"]) < (best["brier"], best["log_loss"])
-            ):
-                best, winner = candidate, pipeline
+    for c in REGULARIZATION:
+        pipeline = build_model(c)
+        pipeline.fit(train, train["label"])
+        result = metrics(validation["label"], pipeline.predict_proba(validation)[:, 1])
+        candidate = {"variant": "annual_pattern", "C": c, **result}
+        options.append(candidate)
+        if best is None or (candidate["brier"], candidate["log_loss"]) < (best["brier"], best["log_loss"]):
+            best, winner = candidate, pipeline
 
     validator = {
         key: metrics(validation["label"], scores)
         for key, scores in baseline_predictions(baselines, validation).items()
     }
-    test_x = matrix(test, genre_names)
-    test_predictions = test[
-        ["app_id", "name", "as_of_date", "label", "season_days", "publisher_sale_days", "publisher_sale_active"]
-    ].copy()
-    test_predictions["discount_probability_30d"] = winner.predict_proba(test_x)[:, 1]
+    test_predictions = test[["app_id", "name", "as_of_date", "label", "season_days"]].copy()
+    test_predictions["discount_probability_30d"] = winner.predict_proba(test)[:, 1]
     for key, scores in baseline_predictions(baselines, test).items():
         test_predictions[key] = scores
+    classification = evaluate_classification(out, test_predictions)
     tests = {
         "logistic": metrics(test["label"], test_predictions["discount_probability_30d"]),
         **{
@@ -257,7 +256,6 @@ def fit(games, histories, events, audit, out, inputs):
     slices = {
         "known_season": test_predictions["season_days"] > 0,
         "without_known_season": test_predictions["season_days"] == 0,
-        "known_publisher_sale": (test_predictions["publisher_sale_days"] > 0) | (test_predictions["publisher_sale_active"] > 0),
         "non_overlapping": nonoverlap,
     }
     subsets = {
@@ -275,11 +273,12 @@ def fit(games, histories, events, audit, out, inputs):
         "target": "new_sale_starts_within_30_days",
         "split": {"first": split.first, "validation": split.validation, "test": split.test, "last": split.last},
         "blocks": blocks, "selected": best, "validation_baselines": validator,
+        "model_features": MODEL_FEATURES,
+        "classification": classification,
         "test_metrics": tests, "test_subsets": subsets, "inputs": inputs, "seed": SEED,
         "calendar": {
             "entries": len(events),
-            "seasonal_events": sum(event.event_type != "publisher" for event in events),
-            "publisher_events": sum(event.event_type == "publisher" for event in events),
+            "seasonal_events": len({event.event_id for event in events}),
             "first_known": min((event.known for event in events), default=None),
             "last_known": max((event.known for event in events), default=None),
         },
@@ -306,35 +305,18 @@ def fit(games, histories, events, audit, out, inputs):
         "coefficient": winner.named_steps["logistic"].coef_[0],
     }).to_csv(out / "coefficients.csv", index=False)
     write_report(out, report)
-    joblib.dump({"model": winner, "genre_names": genre_names, "report": report}, out / "logistic.joblib")
+    joblib.dump({"model": winner, "report": report}, out / "logistic.joblib")
     return report
 
 
-def scenario_rows(candidates, games, events, day, known_through):
-    """Keep observed game state fixed and replace the calendar-dependent features."""
-    calendar, publisher_events = calendar_features(events, day, known_through=known_through)
-    return [
-        {
-            **row, **calendar,
-            **publisher_calendar_features(publisher_events, day, games[row["app_id"]]),
-        }
-        for row in candidates
-    ]
-
-
-def score_candidates(bundle, candidates):
-    frame = pd.DataFrame(candidates)
-    return bundle["model"].predict_proba(matrix(frame, bundle["genre_names"]))[:, 1]
-
-
-def forecast(bundle, games, histories, events, day, out, *, reference_overrides=None, scenario_day=None):
+def forecast(bundle, games, histories, day, out, *, reference_overrides=None, scenario_day=None, events=()):
     latest = day is None
     overrides = (reference_overrides or {}) if latest else {}
     model_available = bundle["report"]["split"]["test"]
     if scenario_day is not None:
         if not latest or any(timeline.end > scenario_day for timeline in histories.values()):
             raise ValueError("Das Szenario muss am oder nach den zugrunde liegenden Datenstichtagen liegen.")
-        events_without_winter = tuple(event for event in events if event.event_type != "winter")
+        scenario_annual = annual_features(scenario_day)
     by_date = defaultdict(list)
     rows = {}
     for app_id, game in sorted(games.items()):
@@ -362,8 +344,6 @@ def forecast(bundle, games, histories, events, day, out, *, reference_overrides=
                 scenario_steamwide_sale_days=None,
                 scenario_discount_probability_30d=None,
                 scenario_delta_pp=None,
-                without_winter_signal_probability_30d=None,
-                without_winter_signal_delta_pp=None,
             )
         if as_of_date is not None:
             if as_of_date < model_available:
@@ -374,7 +354,7 @@ def forecast(bundle, games, histories, events, day, out, *, reference_overrides=
 
     count = 0
     for origin, app_ids in sorted(by_date.items()):
-        available, unavailable = rows_as_of(games, histories, events, origin)
+        available, unavailable = rows_as_of(games, histories, origin)
         candidates = [available[app_id] for app_id in app_ids if app_id in available]
         for app_id in app_ids:
             if app_id in unavailable:
@@ -385,7 +365,7 @@ def forecast(bundle, games, histories, events, day, out, *, reference_overrides=
             if (app_id, origin) in overrides and rows[app_id]["status"] == "missing_price_reference"
         }
         if missing_reference:
-            recovered, _ = rows_as_of(games, histories, events, origin, reference_overrides=missing_reference)
+            recovered, _ = rows_as_of(games, histories, origin, reference_overrides=missing_reference)
             for app_id, override in missing_reference.items():
                 if app_id in recovered:
                     candidates.append(recovered[app_id])
@@ -395,23 +375,20 @@ def forecast(bundle, games, histories, events, day, out, *, reference_overrides=
                         reference_override_source=override.source,
                     )
         if candidates:
-            scores = score_candidates(bundle, candidates)
+            observed = pd.DataFrame(candidates)
+            scores = bundle["model"].predict_proba(observed)[:, 1]
             for candidate, score in zip(candidates, scores):
                 rows[candidate["app_id"]].update(discount_probability_30d=score, status="ok")
             if scenario_day is not None:
-                future = scenario_rows(candidates, games, events, scenario_day, origin)
-                without_winter = scenario_rows(candidates, games, events_without_winter, origin, origin)
-                for candidate, scenario, base, later, no_winter in zip(
-                    candidates, future, scores, score_candidates(bundle, future),
-                    score_candidates(bundle, without_winter),
-                ):
+                scenario_scores = bundle["model"].predict_proba(observed.assign(**scenario_annual))[:, 1]
+                baseline_sale_days = known_season_days(events, origin)
+                scenario_sale_days = known_season_days(events, scenario_day, known_through=origin)
+                for candidate, base, later in zip(candidates, scores, scenario_scores):
                     rows[candidate["app_id"]].update(
-                        baseline_steamwide_sale_days=candidate["season_days"],
-                        scenario_steamwide_sale_days=scenario["season_days"],
+                        baseline_steamwide_sale_days=baseline_sale_days,
+                        scenario_steamwide_sale_days=scenario_sale_days,
                         scenario_discount_probability_30d=later,
                         scenario_delta_pp=100 * (later - base),
-                        without_winter_signal_probability_30d=no_winter,
-                        without_winter_signal_delta_pp=100 * (no_winter - base),
                     )
             count += len(candidates)
 

@@ -1,6 +1,6 @@
 # Data_Science_Projekt
 
-Das Projekt prognostiziert aus SteamDB-Preisverläufen für die Region EU, ob innerhalb der nächsten 30 Tage ein neuer Rabatt beginnt. Der [CRISP-DM-Plan](MODEL_PLAN.md) beschreibt das Vorgehen für beide Modellstufen.
+Das Projekt schätzt aus SteamDB-Preisverläufen für die Region EU, ob innerhalb der nächsten 30 Tage ein neuer Rabatt beginnt. Das finale Grundmodell `annual_pattern` verwendet die Preishistorie des jeweiligen Spiels und seine Position im Jahresverlauf. Der [CRISP-DM-Plan](MODEL_PLAN.md) dokumentiert den Ablauf, die [Modellentscheidung](MODEL_PLAN.md#entscheidungsweg-zum-grundmodell) und die geplante zweite Stufe für die Rabatthöhe.
 
 ## Logistische Regression ausführen
 
@@ -21,24 +21,26 @@ Fehlt zu einem beobachteten Preis der reguläre Referenzpreis, kann `--latest` e
 
 `--as-of` nutzt einen einzelnen Stichtag für alle Spiele und verlangt vollständig abgedeckte Tage. Bei älteren Exporten kann ein Spiel dann den Status `outside_coverage` erhalten. Training und Backtest verwenden dieselbe strenge Abdeckung. Kalenderdaten und Publikationsdaten stehen in [steam_events.csv](Data/calendars/steam_events.csv).
 
+Für den Abgleich am ersten wöchentlichen Teststichtag verwende `python -m steam_discount predict --as-of 2024-10-14` und vergleiche die gemeinsamen App-IDs mit `test_predictions.csv`.
+
 ## Szenario ohne angekündigten Steam-Saison-Sale
 
 ```shell
-python -m steam_discount predict --latest --scenario-as-of 2027-01-04
+python -m steam_discount predict --latest --scenario-as-of 2027-03-25
 ```
 
-Der Vergleichsexport `artifacts/logistic/forecast_scenario_2027-01-04.csv` enthält die Prognose am letzten Datenstand und eine Kalender-Simulation für **5. Januar bis 3. Februar 2027**. Der Steam Winter Sale endet am 4. Januar, der Spring Sale beginnt am 18. März. Themenspezifische Aktionen und Angebote einzelner Publisher bleiben möglich. [Steamworks-Kalender](https://partner.steamgames.com/doc/marketing/upcoming_events)
+Der Vergleichsexport `artifacts/logistic/forecast_scenario_2027-03-25.csv` enthält die Prognose am letzten Datenstand und das Szenario für **26. März bis 24. April 2027**. Der Parameter bezeichnet den Tag vor dem Beginn des 30-Tage-Fensters. Im Projektkalender fällt das Fenster zwischen den Spring und den Summer Sale.
 
-Die Simulation hält Preisstand und vergangene Rabattmerkmale pro Spiel fest und ersetzt das Datum und die Kalendermerkmale des Prognosefensters. Sie berücksichtigt Termine, die am zugrunde liegenden Datenstichtag bereits bekannt waren. `scenario_delta_pp` misst die Veränderung in Prozentpunkten. `without_winter_signal_probability_30d` bewertet zusätzlich das ursprüngliche Fenster mit ausgeblendetem Winter-Sale-Kalender, bei gleichem Datum und Preisstand. Das zeigt den Einfluss des Kalendersignals innerhalb des Modells. Die vom Modell gelernte allgemeine Saisonalität ist in diesem Zusatzvergleich weiterhin aktiv.
+Die Simulation hält Preisstand und bisherige Rabattmerkmale pro Spiel fest. Die Position im Jahresverlauf wird für den Szenariostichtag neu berechnet. `scenario_delta_pp` misst die Veränderung in Prozentpunkten. Die Spalten zu angekündigten Sale-Tagen beschreiben das jeweilige Fenster anhand des Kalenders am ursprünglichen Datenstichtag.
 
 Das [Auswertungsnotebook](Untitled.ipynb) liest die erzeugten Dateien und zeigt Datenabdeckung, beispielhafte Preisepisoden, Testkennzahlen und Kalibrierung an.
 
 Der Trainingslauf schreibt in `artifacts/logistic/`:
 
-- `report.md` und `metrics.json` mit Splitgrenzen, Baselines und Abschlusstest.
+- `report.md` und `metrics.json` mit Splitgrenzen, getesteten Gruppen, Baselines und Kennzahlen des historischen Backtests.
 - `data_audit.json`, `price_episodes.csv` und `labels.csv` zur Daten- und Zielprüfung.
-- `validation_grid.csv` mit den Varianten und getesteten Regularisierungen.
-- `calibration.png`, `calibration.csv` und `test_predictions.csv` zum Backtest.
+- `validation_grid.csv` mit den getesteten Regularisierungen für `annual_pattern`.
+- `calibration.png`, `calibration.csv`, `roc.png` und `test_predictions.csv` zum Backtest. Die ROC-Kurve markiert den 50-%-Schwellenwert, an dem der F1-Score berechnet wird.
 - `logistic.joblib` für den Prognoselauf, `coefficients.csv` zur Einordnung der Modellmerkmale und `forecast_latest.csv` oder `forecast.csv` nach Ausführung von `predict`.
 
 ## Daten- und Modellannahmen
@@ -46,6 +48,7 @@ Der Trainingslauf schreibt in `artifacts/logistic/`:
 - Die 70/15/15-Grenzen beziehen sich auf Kalendertage. Die Stichtage liegen montags. Das 30-Tage-Fenster und die Bestätigungsfrist von 21 Tagen werden an den Blockgrenzen berücksichtigt.
 - Der historische Preis gilt bis zum nächsten Wechsel innerhalb der beobachteten Abdeckung. Die tagesgenaue Auswertung endet am Tag vor der letzten gültigen Beobachtung. UTC ist die angenommene Quellzeitzone. Stichtage und Kalendermerkmale verwenden `Europe/Berlin`.
 - Ein reguläres Preisniveau wird nach 14 stabilen Kalendertagen initialisiert. Eine Senkung um mindestens 5 % mit Rückkehr zum bisherigen Niveau gilt als Rabatt; eine 30 Tage unveränderte Senkung kann als dauerhaftes Preisregime gelten. Unklare Zeitfenster bleiben beim Training unberücksichtigt.
-- Der Modellvergleich berücksichtigt bekannte Steam-Saisontermine, vergangene Rabatte anderer Spiele desselben Publishers und einzelne belegte Publisher-Sales. Die Erfassung von Publisher-Ankündigungen ist selektiv. Publisher- und Genre-Angaben kommen aus dem aktuellen Stammdatenstand.
+- Der Sale-Kalender liefert die saisonabhängige Baseline und die Gruppen für die Auswertung. Für die logistische Regression werden die Preishistorie des jeweiligen Spiels und vier periodische Merkmale zum Jahresverlauf verwendet.
+- Der chronologische Validierungsblock dient der Wahl der Regularisierung. Der später liegende Testblock wurde bereits für die bisherigen Modellvergleiche verwendet. Eine unabhängige Abschlussbewertung erfordert einen neuen Zeitraum.
 
 Für die Zeitgrenzen lässt sich ein separater Sensitivitätslauf ausführen, beispielsweise `python -m steam_discount --date-shift=1 train --out artifacts/sensitivity/plus-one`.

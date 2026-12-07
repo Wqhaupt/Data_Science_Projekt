@@ -171,6 +171,10 @@ venv.bak/
 
 # mypy
 .mypy_cache/
+
+# Lokaler Matplotlib-Schriftcache
+artifacts/**/fontlist-v*.json
+/artifacts/sensitivity/
 .dmypy.json
 dmypy.json
 

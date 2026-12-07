@@ -7,7 +7,7 @@ Dieses Projekt prognostiziert Steam-Rabatte für kostenpflichtige Spiele im EUR-
 1. **Fachliches Verständnis (Business Understanding).** Prognoseziel, Zielgruppe, Zeithorizont und Erfolgskriterien festlegen.
 2. **Datenverständnis (Data Understanding).** Quellen, App-ID-Abdeckung, Preisverläufe und Grenzen der Beobachtung prüfen. Erkenntnisse im Datenbericht festhalten.
 3. **Datenaufbereitung (Data Preparation).** Preise, Rabattlabels, Kalender und Stichtagsmerkmale reproduzierbar erzeugen und mit kleinen Testfällen absichern.
-4. **Modellierung (Modeling).** Baselines und beide Regressionen trainieren. Merkmale und Modellparameter anhand des Validierungsblocks auswählen.
+4. **Modellierung (Modeling).** Trainiere das logistische Grundmodell und die Baselines. Wähle die Regularisierung anhand des Validierungsblocks. Die geplante Regression für die Rabatthöhe folgt als separate Modellstufe.
 5. **Evaluierung (Evaluation).** Festgelegte Modelle auf dem Testblock bewerten und ihre Eignung für das fachliche Ziel dokumentieren.
 6. **Bereitstellung (Deployment).** Einen lokal ausführbaren Prognoselauf, CSV-Export und eine kurze Anleitung zur Aktualisierung bereitstellen.
 
@@ -21,17 +21,17 @@ Kehre bei Bedarf in die betroffene Phase zurück und dokumentiere die Entscheidu
 
 ## Modellziel
 
-- Die logistische Regression schätzt pro Steam-App und Stichtag die Wahrscheinlichkeit, dass in den folgenden 30 Kalendertagen ein neuer Rabatt beginnt.
-- Die lineare Regression schätzt bei Eintritt eines Rabatts dessen größte Tiefe im Prognosefenster in Prozentpunkten. Sie wird mit positiven Fenstern trainiert.
-- Gib Eintrittswahrscheinlichkeit und bedingte Rabatthöhe separat aus. Das Produkt beider Werte ist die erwartete maximale Rabatthöhe, wenn Fenster ohne neuen Rabatt als null zählen.
+- Die logistische Regression schätzt pro Steam-App und Stichtag die Wahrscheinlichkeit, dass in den folgenden 30 Kalendertagen ein neuer Rabatt beginnt. Das finale Grundmodell verwendet die Preishistorie des jeweiligen Spiels und vier periodische Merkmale zum Jahresverlauf. Die Prognose gibt die Wahrscheinlichkeit der Regression aus.
+- Die lineare Regression ist die geplante zweite Modellstufe. Bei ihrer Umsetzung wird sie auf tatsächlich positiven Fenstern trainiert und schätzt deren maximale Rabatttiefe. Zusammen mit der Eintrittswahrscheinlichkeit ergibt sich die erwartete maximale Rabatttiefe über alle Fenster.
+- Halte frühere Modellvergleiche und die Entscheidung zur Nachkalibrierung im [Entscheidungsweg](MODEL_PLAN.md#entscheidungsweg-zum-grundmodell) fest.
 
 ## Quelldaten und Zeitbezug
 
 - Behandle `Data/masterdata.csv` und `Data/historic/*.csv` als Rohdaten. Lege normalisierte Daten, Berichte und Modelle in einem separaten Ausgabeverzeichnis ab.
 - Die historischen Preisdateien sind manuelle SteamDB-CSV-Exporte aus der Ansicht „Price history (EU)“ in EUR. Behandle sie als erfasste Preisänderungen und dokumentiere pro Datei die belegbare Abdeckung sowie die Interpretation der Zeitstempel.
-- Verknüpfe Dateien über die Steam-`app_id`. Prüfe die Abdeckung und protokolliere fehlende oder verwaiste Historien. Verwende `genres` als Mehrfachmerkmal.
+- Verknüpfe Dateien über die Steam-`app_id`. Prüfe die Abdeckung und protokolliere fehlende oder verwaiste Historien. Publisher und Genre bleiben für die explorative Datenanalyse in den Stammdaten verfügbar.
 - Verwende für historische Features ausschließlich Informationen, die am jeweiligen Stichtag verfügbar waren. Die aktuellen Stammdatenfelder `max_price` und `current_list_price` bleiben Analyse- und Anzeigeinformationen. Die historische Rabattberechnung verwendet einen zeitbezogenen regulären Referenzpreis.
-- Versioniere Sale-Kalender einschließlich Quelle und Bekanntgabedatum. Berücksichtige bei Prognosen ausschließlich bis zum Stichtag bekannte Ankündigungen. Trenne Steam-Saisonaktionen von Publisher-Sales.
+- Versioniere Sale-Kalender einschließlich Quelle und Bekanntgabedatum. Verwende nur bis zum Stichtag bekannte Steam-Saisontermine für die saisonabhängige Baseline, die Testgruppen und die Terminhinweise im Szenario. Publisher-Sales bleiben als Datengrundlage der früheren Untersuchung dokumentiert.
 - Verwende für **alle** Spiele dieselben chronologischen Grenzen im gemeinsam erfassten Kalenderzeitraum. Die ersten 70 % dienen dem Training, die nächsten 15 % der Validierung und die letzten 15 % dem Abschlusstest. Bestimme die Grenzen anhand von Kalendertagen und trainiere Vorverarbeitung und Modelle auf dem Trainingsblock.
 - Prüfe an jeder Splitgrenze das 30-Tage-Zielfenster und die Frist zur Labelbestätigung. Nutze Trainingslabels nur, wenn sie vor Beginn der Validierung verfügbar sind. Nutze Validierungslabels für die Modellauswahl nur, wenn sie vor Beginn des Tests verfügbar sind.
 

@@ -1,7 +1,6 @@
 """SteamDB-Import und zeitbezogene Rekonstruktion von Preisregimen."""
 
 import csv
-import json
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -21,17 +20,11 @@ class Game:
     app_id: int
     name: str
     release: date
-    publishers: tuple[str, ...]
-    genres: tuple[str, ...]
-
-
-def publisher_key(value):
-    return " ".join(value.casefold().split())
 
 
 def load_games(path):
     games, seen = {}, set()
-    columns = {"app_id", "name", "release_date", "publisher", "genres", "type", "currency", "is_free"}
+    columns = {"app_id", "name", "release_date", "type", "currency", "is_free"}
     with path.open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, skipinitialspace=True, strict=False)
         if not columns <= {name.strip() for name in reader.fieldnames or []}:
@@ -48,15 +41,7 @@ def load_games(path):
                 raise ValueError(f"Ungültiges Bool-Feld für {app_id}")
             if data["is_free"] == "true" or data["type"] != "game" or data["currency"] != "EUR":
                 continue
-            genres = json.loads(data["genres"] or "[]")
-            if not isinstance(genres, list) or not all(isinstance(genre, str) for genre in genres):
-                raise ValueError(f"Ungültige Genre-Liste für {app_id}")
-            publishers = (publisher_key(name) for name in data["publisher"].split("|"))
-            games[app_id] = Game(
-                app_id, data["name"], date.fromisoformat(data["release_date"]),
-                tuple(dict.fromkeys(name for name in publishers if name)),
-                tuple(sorted(set(genres))),
-            )
+            games[app_id] = Game(app_id, data["name"], date.fromisoformat(data["release_date"]))
     return games
 
 
@@ -76,7 +61,8 @@ def load_price_days(path, source_timezone, date_shift=0):
     last_row_time = None
     with path.open(encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle, delimiter=";", skipinitialspace=True)
-        if not {"DateTime", "Final price", "Historical Low"} <= set(reader.fieldnames or []):
+        reader.fieldnames = [name.strip() for name in reader.fieldnames or []]
+        if not {"DateTime", "Final price", "Historical Low"} <= set(reader.fieldnames):
             raise ValueError(f"Unbekannte Spalten in {path}")
         for row in reader:
             counts["raw_rows"] += 1

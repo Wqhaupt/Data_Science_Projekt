@@ -6,8 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from steam_discount.dataset import (
-    CalendarEvent, ReferenceOverride, Split, calendar_features, history_features,
-    label_window, load_reference_overrides, peer_features, rows_as_of,
+    CalendarEvent, ReferenceOverride, Split, annual_features, history_features,
+    known_season_days, label_window, load_calendar, load_reference_overrides, rows_as_of,
 )
 from steam_discount.history import Game, load_histories, parse_timestamp, reconstruct
 
@@ -63,11 +63,11 @@ class PriceTests(unittest.TestCase):
         self.assertEqual(label_window(series, on(20))[2], "uncertain_price_state")
 
     def test_latest_observation_extends_forecast_only(self):
-        game = Game(1, "Beispiel", on(0), (), ())
+        game = Game(1, "Beispiel", on(0))
         with TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "1.csv").write_text(
-                "DateTime;Final price;Historical Low\n"
+                '"DateTime"           ; "Final price"; "Historical Low"\n'
                 "2023-01-01 12:00:00;20,00;20,00\n"
                 "2023-01-25 15:00:00;10,00;10,00\n"
                 "2023-01-25 15:00:00;;10,00\n",
@@ -82,7 +82,7 @@ class PriceTests(unittest.TestCase):
         self.assertEqual(latest[1].states[:-1], strict[1].states)
 
     def test_dated_override_uses_observed_price_and_leaves_labels_untouched(self):
-        game = Game(1, "Beispiel", on(0), (), ())
+        game = Game(1, "Beispiel", on(0))
         series = timeline({0: 2336}, last=2)
         with TemporaryDirectory() as directory:
             path = Path(directory) / "overrides.csv"
@@ -95,15 +95,15 @@ class PriceTests(unittest.TestCase):
         self.assertNotIn((1, on(1)), overrides)
         self.assertNotIn((1, on(3)), overrides)
         override = overrides[1, on(2)]
-        no_override, unavailable = rows_as_of({1: game}, {1: series}, (), on(2))
+        no_override, unavailable = rows_as_of({1: game}, {1: series}, on(2))
         self.assertFalse(no_override)
         self.assertEqual(unavailable[1]["status"], "missing_price_reference")
-        ready, _ = rows_as_of({1: game}, {1: series}, (), on(2), reference_overrides={1: override})
+        ready, _ = rows_as_of({1: game}, {1: series}, on(2), reference_overrides={1: override})
         self.assertEqual(ready[1]["regular_price_eur"], 24.50)
         self.assertAlmostEqual(ready[1]["current_discount_pct"], 100 * (2450 - 2336) / 2450)
         self.assertEqual(series.state(on(2)).price, 2336)
         with self.assertRaises(ValueError):
-            rows_as_of({1: game}, {1: series}, (), on(2), with_labels=True, reference_overrides={1: override})
+            rows_as_of({1: game}, {1: series}, on(2), with_labels=True, reference_overrides={1: override})
 
     def test_inferred_reference_has_priority_over_manual_reference(self):
         series = timeline({0: 2500})
@@ -113,10 +113,18 @@ class PriceTests(unittest.TestCase):
 
 class CalendarTests(unittest.TestCase):
     def test_only_announced_events_count(self):
-        spring = CalendarEvent("spring", "spring", on(18), on(25), on(12), "https://example.org")
-        self.assertEqual(calendar_features([spring], on(11))[0]["season_days"], 0)
-        self.assertEqual(calendar_features([spring], on(12))[0]["season_days"], 8)
-        self.assertEqual(calendar_features([spring], on(25))[0]["season_days"], 0)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "steam_events.csv"
+            path.write_text(
+                "event_id , event_type , starts_at , ends_at , known_at , source_url , publisher_key , app_ids\n"
+                f"spring  , spring     , {on(18)} , {on(25)} , {on(12)} , https://example.org , ,\n"
+                f"studio  , publisher  , {on(15)} , {on(20)} , {on(10)} , https://example.org , studio ,\n",
+                encoding="utf-8",
+            )
+            events = load_calendar(path)
+        self.assertEqual(known_season_days(events, on(11)), 0)
+        self.assertEqual(known_season_days(events, on(12)), 8)
+        self.assertEqual(known_season_days(events, on(25)), 0)
 
     def test_scenario_uses_later_horizon_and_keeps_announcement_cutoff(self):
         origin = date(2026, 11, 29)
@@ -124,20 +132,14 @@ class CalendarTests(unittest.TestCase):
         events = [
             CalendarEvent("winter", "winter", date(2026, 12, 17), later, origin, "https://example.org"),
             CalendarEvent(
-                "spring", "spring", date(2027, 3, 18), date(2027, 3, 25), origin, "https://example.org",
-            ),
-            CalendarEvent(
-                "late", "publisher", date(2027, 1, 20), date(2027, 1, 24),
-                date(2026, 12, 1), "https://example.org", "publisher",
+                "winter", "winter", date(2026, 12, 17), date(2027, 1, 6),
+                date(2026, 12, 1), "https://example.org",
             ),
         ]
-        baseline, _ = calendar_features(events, origin)
-        scenario, known_publisher_events = calendar_features(events, later, known_through=origin)
-        self.assertGreater(baseline["winter_days"], 0)
-        self.assertEqual(scenario["season_days"], 0)
-        self.assertEqual(scenario["days_until_known_season"], (date(2027, 3, 18) - later).days)
-        self.assertNotEqual(scenario["year_cos"], baseline["year_cos"])
-        self.assertEqual(known_publisher_events, [])
+        self.assertEqual(known_season_days(events, origin), 13)
+        self.assertEqual(known_season_days(events, later, known_through=origin), 0)
+        self.assertEqual(known_season_days(events, later), 2)
+        self.assertNotEqual(annual_features(later)["year_cos"], annual_features(origin)["year_cos"])
 
     def test_date_based_split_and_label_purge(self):
         split = Split.from_histories({1: timeline({0: 1000}, last=99)})
@@ -146,16 +148,6 @@ class CalendarTests(unittest.TestCase):
         self.assertTrue(split.label_in_block("train", on(69)))
         self.assertFalse(split.label_in_block("train", on(70)))
         self.assertFalse(split.label_in_block("validation", on(85)))
-
-    def test_publisher_history_uses_other_titles(self):
-        rows = {
-            1: {"publishers": ("publisher",), "starts_30d": 1, "starts_90d": 3},
-            2: {"publishers": ("publisher",), "starts_30d": 0, "starts_90d": 0},
-        }
-        peer_features(rows)
-        self.assertEqual(rows[1]["publisher_peer_count"], 1)
-        self.assertEqual(rows[1]["publisher_peer_starts_90d"], 0)
-        self.assertEqual(rows[2]["publisher_peer_starts_90d"], 3)
 
 
 if __name__ == "__main__":

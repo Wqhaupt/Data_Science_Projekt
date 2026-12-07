@@ -1,14 +1,13 @@
-"""Stichtagsmerkmale, bekanntgegebene Aktionen und 30-Tage-Labels."""
+"""Stichtagsmerkmale und 30-Tage-Labels für die Rabattprognose."""
 
 import csv
 import math
-from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from statistics import median
 
-from steam_discount.history import DAY, MINIMUM_DISCOUNT_PCT, publisher_key
+from steam_discount.history import DAY, MINIMUM_DISCOUNT_PCT
 
 
 HORIZON = 30
@@ -20,11 +19,6 @@ HISTORY_FEATURES = [
     "starts_30d", "starts_90d", "starts_365d", "last_depth_pct", "median_depth_pct",
 ]
 SEASONAL_FEATURES = ["year_sin", "year_cos", "year_sin2", "year_cos2"]
-CALENDAR_FEATURES = ["season_days", "days_until_known_season", "known_season_schedule"] + [
-    f"{season}_days" for season in SEASONS
-]
-PEER_FEATURES = ["publisher_peer_count", "publisher_peer_sale_share_30d", "publisher_peer_starts_90d"]
-PUBLISHER_CALENDAR_FEATURES = ["publisher_sale_days", "publisher_sale_active", "explicit_participation_days"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,8 +29,6 @@ class CalendarEvent:
     end: date
     known: date
     source: str
-    publisher: str = ""
-    app_ids: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,20 +59,23 @@ def load_reference_overrides(path):
 def load_calendar(path):
     events, versions = [], set()
     with path.open(encoding="utf-8-sig", newline="") as handle:
-        for row in csv.DictReader(handle):
+        reader = csv.DictReader(handle, skipinitialspace=True)
+        for line, raw in enumerate(reader, 2):
+            if None in raw or None in raw.values():
+                raise ValueError(f"Ungültige CSV-Zeile {path}:{line}")
+            row = {key.strip(): value.strip() for key, value in raw.items()}
+            if row["event_type"] == "publisher":
+                continue
             event = CalendarEvent(
                 row["event_id"], row["event_type"], date.fromisoformat(row["starts_at"]),
                 date.fromisoformat(row["ends_at"]), date.fromisoformat(row["known_at"]),
-                row["source_url"], publisher_key(row.get("publisher_key", "")),
-                frozenset(int(value) for value in row.get("app_ids", "").split("|") if value),
+                row["source_url"],
             )
             version = (event.event_id, event.known)
             if version in versions or event.start > event.end or not event.source.startswith("https://"):
                 raise ValueError(f"Ungültiger Kalendereintrag: {version}")
-            if event.event_type not in (*SEASONS, "publisher"):
+            if event.event_type not in SEASONS:
                 raise ValueError(f"Unbekannter Kalendertyp: {event.event_type}")
-            if event.event_type == "publisher" and not (event.publisher or event.app_ids):
-                raise ValueError(f"Publisher oder App-IDs fehlen für {version}")
             versions.add(version)
             events.append(event)
     return tuple(sorted(events, key=lambda item: item.known))
@@ -92,7 +87,7 @@ def event_days(event, day):
     return {start + i * DAY for i in range((end - start).days + 1)}
 
 
-def calendar_features(events, day, *, known_through=None):
+def known_season_days(events, day, *, known_through=None):
     # A revision only replaces the earlier announcement after publication.
     cutoff = known_through if known_through is not None else day
     known = {}
@@ -100,38 +95,14 @@ def calendar_features(events, day, *, known_through=None):
         if event.known > cutoff:
             break
         known[event.event_id] = event
-    seasonal = [event for event in known.values() if event.event_type in SEASONS]
-    overlaps = {season: set() for season in SEASONS}
-    next_starts = []
-    for event in seasonal:
-        overlaps[event.event_type].update(event_days(event, day))
-        if event.start > day:
-            next_starts.append((event.start - day).days)
+    return len(set().union(*(event_days(event, day) for event in known.values())))
+
+
+def annual_features(day):
     annual_position = 2 * math.pi * (day.timetuple().tm_yday - 1) / 365.2425
     return {
-        **{f"{season}_days": len(days) for season, days in overlaps.items()},
-        "season_days": len(set().union(*overlaps.values())),
-        "known_season_schedule": int(any(event.end >= day for event in seasonal)),
-        "days_until_known_season": min(next_starts, default=366),
         "year_sin": math.sin(annual_position), "year_cos": math.cos(annual_position),
         "year_sin2": math.sin(2 * annual_position), "year_cos2": math.cos(2 * annual_position),
-    }, [event for event in known.values() if event.event_type == "publisher"]
-
-
-def publisher_calendar_features(events, day, game):
-    publisher_days, app_days = set(), set()
-    active = False
-    for event in events:
-        if event.publisher in game.publishers or game.app_id in event.app_ids:
-            days = event_days(event, day)
-            publisher_days.update(days)
-            active |= event.start <= day <= event.end
-            if game.app_id in event.app_ids:
-                app_days.update(days)
-    return {
-        "publisher_sale_days": len(publisher_days),
-        "publisher_sale_active": int(active),
-        "explicit_participation_days": len(app_days),
     }
 
 
@@ -186,38 +157,11 @@ def label_window(timeline, day):
     return int(any(episode.status == "sale" for episode in starters)), deadline, "ok"
 
 
-def peer_features(rows):
-    # Use only the as-of feature rows, before dropping any uncertain target labels.
-    publisher_games = defaultdict(set)
-    for app_id, row in rows.items():
-        for publisher in row["publishers"]:
-            publisher_games[publisher].add(app_id)
-    recently_discounted = {app_id: row["starts_30d"] > 0 for app_id, row in rows.items()}
-    activity = {app_id: row["starts_90d"] for app_id, row in rows.items()}
-    global_recent = sum(recently_discounted.values())
-    global_activity = sum(activity.values())
-    prior_weight = 5
-    for app_id, row in rows.items():
-        peers = set().union(*(publisher_games[publisher] for publisher in row["publishers"]))
-        peers.discard(app_id)
-        all_others = max(len(rows) - 1, 1)
-        prior_recent = (global_recent - recently_discounted[app_id]) / all_others
-        prior_activity = (global_activity - activity[app_id]) / all_others
-        denominator = len(peers) + prior_weight
-        row["publisher_peer_count"] = len(peers)
-        row["publisher_peer_sale_share_30d"] = (
-            sum(recently_discounted[peer] for peer in peers) + prior_weight * prior_recent
-        ) / denominator
-        row["publisher_peer_starts_90d"] = (
-            sum(activity[peer] for peer in peers) + prior_weight * prior_activity
-        ) / denominator
-
-
-def rows_as_of(games, histories, events, day, with_labels=False, *, reference_overrides=None):
+def rows_as_of(games, histories, day, with_labels=False, *, reference_overrides=None):
     overrides = reference_overrides or {}
     if with_labels and overrides:
         raise ValueError("Manuelle Referenzpreise sind nur für aktuelle Prognosen vorgesehen")
-    calendar, publisher_events = calendar_features(events, day)
+    annual = annual_features(day)
     available, unavailable = {}, {}
     for app_id, game in games.items():
         base = {"app_id": app_id, "name": game.name, "as_of_date": day}
@@ -231,17 +175,10 @@ def rows_as_of(games, histories, events, day, with_labels=False, *, reference_ov
         else:
             features = history_features(timeline, day, overrides.get(app_id))
             if features is not None:
-                available[app_id] = {
-                    **base, **features, **calendar,
-                    **publisher_calendar_features(publisher_events, day, game),
-                    "age_days": (day - game.release).days,
-                    "publisher": game.publishers[0] if game.publishers else "",
-                    "publishers": game.publishers, "genres": game.genres, "status": "ok",
-                }
+                available[app_id] = {**base, **features, **annual, "status": "ok"}
                 continue
             status = "missing_price_reference"
         unavailable[app_id] = {**base, "status": status}
-    peer_features(available)
     if with_labels:
         for app_id, row in available.items():
             label, deadline, status = label_window(histories[app_id], day)
@@ -284,10 +221,11 @@ class Split:
 def training_rows(games, histories, events, split):
     for day in split.mondays():
         block = split.block(day)
-        available, unavailable = rows_as_of(games, histories, events, day, with_labels=True)
-        for app_id, row in available.items():
+        season_days = known_season_days(events, day)
+        available, unavailable = rows_as_of(games, histories, day, with_labels=True)
+        for row in available.values():
             if row["label"] is not None and not split.label_in_block(block, row["label_available_at"]):
                 row.update(label=None, label_status="crosses_split_boundary")
-            yield block, row
+            yield block, {**row, "season_days": season_days}
         for row in unavailable.values():
             yield block, {**row, "label": None, "label_status": row["status"]}
