@@ -1,4 +1,4 @@
-"""Lokale CLI: Daten prüfen, logistische Regression trainieren, prognostizieren."""
+"""Lokale CLI für Datenprüfung, Modelltraining und Rabattprognosen."""
 
 import argparse
 import hashlib
@@ -29,7 +29,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     audit_cmd = commands.add_parser("audit")
     audit_cmd.add_argument("--out", type=Path, default=Path("artifacts/logistic/data_audit.json"))
-    train_cmd = commands.add_parser("train")
+    train_cmd = commands.add_parser("train", help="Rabattwahrscheinlichkeit und Rabatthöhe trainieren")
     train_cmd.add_argument("--out", type=Path, default=Path("artifacts/logistic"))
     predict_cmd = commands.add_parser("predict")
     predict_cmd.add_argument("--model", type=Path, default=Path("artifacts/logistic/logistic.joblib"))
@@ -80,7 +80,10 @@ def main():
             "forecast_timezone": "Europe/Berlin",
         }
         report = fit(games, histories, events, audit, args.out, inputs)
-        print(json.dumps({"selected": report["selected"], "test_metrics": report["test_metrics"]}, indent=2))
+        print(json.dumps({
+            "selected": report["selected"], "test_metrics": report["test_metrics"],
+            "depth_test_metrics": report["depth"]["test_metrics"],
+        }, indent=2))
         print(f"Ausgabe: {args.out}")
     else:
         filename = "forecast_latest.csv" if latest else "forecast.csv"

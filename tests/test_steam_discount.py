@@ -1,4 +1,4 @@
-"""Kleine Regressionstests für die zeitbezogene Rabattklassifikation."""
+"""Kleine Regressionstests für zeitbezogene Rabattlabels und Rabatttiefen."""
 
 import unittest
 from datetime import date, timedelta
@@ -6,8 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from steam_discount.dataset import (
-    CalendarEvent, ReferenceOverride, Split, annual_features, history_features,
-    known_season_days, label_window, load_calendar, load_reference_overrides, rows_as_of,
+    DEPTH_TARGET, CalendarEvent, ReferenceOverride, Split, annual_features, history_features,
+    known_season_days, label_window, load_calendar, load_reference_overrides, rows_as_of, training_rows,
 )
 from steam_discount.history import Game, load_histories, parse_timestamp, reconstruct
 
@@ -40,6 +40,37 @@ class PriceTests(unittest.TestCase):
         self.assertEqual(label_window(series, on(20))[0], 0)
         self.assertEqual(history_features(series, on(20))["starts_30d"], 0)
         self.assertEqual(history_features(series, on(26))["starts_30d"], 1)
+
+    def test_depth_counts_only_new_sales_and_price_levels_inside_the_window(self):
+        series = timeline({0: 2000, 19: 200, 22: 2000, 25: 1400, 30: 2000, 48: 1000, 51: 800, 55: 2000})
+        rows, _ = rows_as_of({1: Game(1, "Beispiel", on(0))}, {1: series}, on(20), with_labels=True)
+        self.assertEqual(rows[1]["label"], 1)
+        self.assertEqual(rows[1][DEPTH_TARGET], 50.0)
+        self.assertEqual(series.episodes[-1].depth, 60.0)
+
+    def test_depth_uses_the_reference_price_at_the_start_of_each_sale(self):
+        series = timeline({0: 2000, 21: 1950, 40: 975, 44: 1950})
+        rows, _ = rows_as_of({1: Game(1, "Beispiel", on(0))}, {1: series}, on(20), with_labels=True)
+        self.assertEqual(rows[1]["label"], 1)
+        self.assertEqual(rows[1][DEPTH_TARGET], 50.0)
+
+    def test_depth_is_missing_for_negative_uncertain_and_purged_windows(self):
+        games = {1: Game(1, "Beispiel", on(0))}
+        for series, expected in (
+            (timeline({0: 2000, 19: 1000, 22: 2000}), 0),
+            (timeline({0: 2000, 25: 1000, 29: 2000, 49: 800, 52: None, 53: 2000}), None),
+        ):
+            with self.subTest(label=expected):
+                rows, _ = rows_as_of(games, {1: series}, on(20), with_labels=True)
+                self.assertEqual(rows[1]["label"], expected)
+                self.assertIsNone(rows[1][DEPTH_TARGET])
+
+        split = Split(on(0), on(65), on(115), on(150))
+        series = timeline({0: 2000, 25: 1000, 29: 2000})
+        row = next(row for _, row in training_rows(games, {1: series}, (), split) if row["as_of_date"] == on(22))
+        self.assertEqual(row["label_status"], "crosses_split_boundary")
+        self.assertIsNone(row["label"])
+        self.assertIsNone(row[DEPTH_TARGET])
 
     def test_permanent_lower_price(self):
         series = timeline({0: 2000, 25: 1500})
