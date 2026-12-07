@@ -1,0 +1,98 @@
+feature,coefficient
+numeric__observation_days,0.1618172384877094
+numeric__regular_price_eur,0.2679246800614541
+numeric__current_discount_pct,-0.05864836318501817
+numeric__active_candidate,-0.605495211309253
+numeric__days_since_regime_change,-0.025832099438673154
+numeric__days_since_last_start,-0.16282819575341226
+numeric__days_since_last_end,-0.17621359019082297
+numeric__starts_30d,-0.250261527035627
+numeric__starts_90d,-0.05585243620802324
+numeric__starts_365d,0.48237160099355747
+numeric__last_depth_pct,-0.11333141053778195
+numeric__median_depth_pct,-0.12090219658003944
+numeric__year_sin,-0.3822565386356559
+numeric__year_cos,0.6940123356127729
+numeric__year_sin2,-0.844878657318915
+numeric__year_cos2,0.5625895840186877
+numeric__season_days,-0.048863980133822385
+numeric__days_until_known_season,-0.30995603644618097
+numeric__known_season_schedule,-0.29228840989589283
+numeric__spring_days,0.0
+numeric__summer_days,0.0698660267659344
+numeric__autumn_days,0.03326505382664772
+numeric__winter_days,-0.12740203788862645
+numeric__publisher_peer_count,0.16201104449255693
+numeric__publisher_peer_sale_share_30d,-0.11867152608717767
+numeric__publisher_peer_starts_90d,-0.15951667615527235
+numeric__publisher_sale_days,0.0
+numeric__publisher_sale_active,0.005507543547416578
+numeric__explicit_participation_days,0.0
+numeric__age_days,-0.08556682341922017
+publisher__publisher_11 bit studios,0.2565918895240409
+publisher__publisher_2k,-0.053710888721569976
+publisher__publisher_3909,-0.3133738272293398
+publisher__publisher_505 games,0.0598726172616883
+publisher__publisher_annapurna interactive,0.18178955007364642
+publisher__publisher_bethesda softworks,-0.3449985391222715
+publisher__publisher_big cheese studio,0.20494894514924852
+"publisher__publisher_capcom co., ltd.",0.0006459673627835604
+publisher__publisher_cd projekt red,0.06978943724465475
+publisher__publisher_coffee stain publishing,0.054103457543589084
+publisher__publisher_concernedape,-0.18633195317880133
+publisher__publisher_creepy jar,0.004565635741479134
+publisher__publisher_curve games,0.12370840908732848
+publisher__publisher_deep silver,0.0908267524460446
+publisher__publisher_devolver digital,0.2812250922892445
+publisher__publisher_electronic arts,0.35347583795621473
+publisher__publisher_endnight games ltd,-0.10063353330251675
+"publisher__publisher_fromsoftware, inc.",-0.32897838699663196
+publisher__publisher_frontier developments,0.027716119886554928
+publisher__publisher_frozen district,0.10367078881545351
+publisher__publisher_gearbox publishing,-0.0749451945291969
+publisher__publisher_giants software,-0.06535210112143468
+publisher__publisher_hello games,-0.07455870202135068
+publisher__publisher_kinetic games,0.04729153369670309
+publisher__publisher_klei entertainment,-0.08506832988428312
+publisher__publisher_larian studios,0.18151635615842873
+publisher__publisher_ludeon studios,-0.1374516626039646
+publisher__publisher_mega crit,0.06341087568209425
+publisher__publisher_motion twin,0.08354792557821585
+publisher__publisher_new blood interactive,0.0923786213641655
+"publisher__publisher_nicalis, inc.",-0.198741706566822
+publisher__publisher_paradox interactive,0.025962160177559486
+publisher__publisher_playstation publishing llc,-0.07851631933178391
+publisher__publisher_playway s.a.,0.10619479565716887
+publisher__publisher_re-logic,-0.1438281568552475
+publisher__publisher_rockstar games,0.17577642224466253
+publisher__publisher_scs software,0.4630572609309044
+publisher__publisher_sega,-0.21528009279680663
+publisher__publisher_shining rock software llc,-0.06390887444125577
+publisher__publisher_starbreeze entertainment,0.21560914485259228
+publisher__publisher_studio mdhr entertainment inc.,-0.09776439733003375
+publisher__publisher_supergiant games,0.0548868296088738
+publisher__publisher_team cherry,0.06993560800523863
+publisher__publisher_team17,0.21377344331774856
+publisher__publisher_techland,-0.005122763250000164
+publisher__publisher_the indie stone,-0.2469842331778796
+publisher__publisher_thq nordic,-0.04475420326334896
+publisher__publisher_tobyfox,-0.1829104424810508
+publisher__publisher_ubisoft,0.012496144688986703
+publisher__publisher_unknown worlds entertainment,-0.12969270646934683
+publisher__publisher_valve,-0.2890223559707254
+publisher__publisher_warhorse studios,0.043650796534755135
+publisher__publisher_wube software ltd.,-0.2852187222739633
+publisher__publisher_xbox game studios,-0.059450385260975784
+publisher__publisher_za/um,0.1851860500164813
+publisher__publisher_infrequent_sklearn,-0.004117390862534278
+genres__genre:Action,0.045598517275711244
+genres__genre:Adventure,0.09998160565500819
+genres__genre:Casual,0.3885989839823711
+genres__genre:Early Access,-0.10731407811701119
+genres__genre:Indie,-0.2580468378454733
+genres__genre:Massively Multiplayer,0.10367078881545351
+genres__genre:RPG,-0.002778358835249487
+genres__genre:Racing,-0.0440300269951924
+genres__genre:Simulation,0.17319090058247766
+genres__genre:Sports,-0.027915606613814765
+genres__genre:Strategy,-0.2506122927984382

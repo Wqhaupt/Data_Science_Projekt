@@ -1,0 +1,232 @@
+{
+  "target": "new_sale_starts_within_30_days",
+  "split": {
+    "first": "2012-09-09",
+    "validation": "2022-08-23",
+    "test": "2024-10-10",
+    "last": "2026-11-28"
+  },
+  "blocks": {
+    "train": {
+      "stichtage": 520,
+      "games_with_labels": 99,
+      "usable_rows": 23027,
+      "positives": 11978,
+      "excluded_rows_by_reason": {
+        "before_release": 40224,
+        "crosses_split_boundary": 785,
+        "missing_price_reference": 552,
+        "unresolved_price_drop": 170,
+        "uncertain_price_state": 140,
+        "outside_coverage": 102
+      },
+      "seasonal_rows": 1442,
+      "publisher_calendar_rows": 13
+    },
+    "validation": {
+      "stichtage": 111,
+      "games_with_labels": 120,
+      "usable_rows": 11162,
+      "positives": 6436,
+      "excluded_rows_by_reason": {
+        "before_release": 1515,
+        "crosses_split_boundary": 828,
+        "unresolved_price_drop": 152,
+        "missing_price_reference": 134,
+        "uncertain_price_state": 84
+      },
+      "seasonal_rows": 4734,
+      "publisher_calendar_rows": 0
+    },
+    "test": {
+      "stichtage": 111,
+      "games_with_labels": 125,
+      "usable_rows": 12364,
+      "positives": 7364,
+      "excluded_rows_by_reason": {
+        "incomplete_followup": 870,
+        "unresolved_price_drop": 238,
+        "before_release": 233,
+        "missing_price_reference": 89,
+        "uncertain_price_state": 81
+      },
+      "seasonal_rows": 4906,
+      "publisher_calendar_rows": 6
+    }
+  },
+  "selected": {
+    "variant": "with_catalog_snapshot",
+    "C": 0.01,
+    "rows": 11162,
+    "positives": 6436,
+    "positive_rate": 0.5765991757749507,
+    "brier": 0.21117084646884854,
+    "log_loss": 0.6120476044897807,
+    "average_precision": 0.8146793985971001
+  },
+  "validation_baselines": {
+    "historical_rate": {
+      "rows": 11162,
+      "positives": 6436,
+      "positive_rate": 0.5765991757749507,
+      "brier": 0.24731659559275287,
+      "log_loss": 0.6877776782192435,
+      "average_precision": 0.5765991757749507
+    },
+    "season_rate": {
+      "rows": 11162,
+      "positives": 6436,
+      "positive_rate": 0.5765991757749507,
+      "brier": 0.2364653904321734,
+      "log_loss": 0.665862060420359,
+      "average_precision": 0.6841690776114855
+    }
+  },
+  "test_metrics": {
+    "logistic": {
+      "rows": 12364,
+      "positives": 7364,
+      "positive_rate": 0.5956001294079586,
+      "brier": 0.2250230457188724,
+      "log_loss": 0.6616927678521357,
+      "average_precision": 0.7688088865308459
+    },
+    "historical_rate": {
+      "rows": 12364,
+      "positives": 7364,
+      "positive_rate": 0.5956001294079586,
+      "brier": 0.24655002218218852,
+      "log_loss": 0.6862436987843089,
+      "average_precision": 0.5956001294079586
+    },
+    "season_rate": {
+      "rows": 12364,
+      "positives": 7364,
+      "positive_rate": 0.5956001294079586,
+      "brier": 0.23870041613379886,
+      "log_loss": 0.6703880866697953,
+      "average_precision": 0.6568453340164582
+    }
+  },
+  "test_subsets": {
+    "known_season": {
+      "logistic": {
+        "rows": 4906,
+        "positives": 3546,
+        "positive_rate": 0.7227884223399919,
+        "brier": 0.2038338087447792,
+        "log_loss": 0.5982660483399754,
+        "average_precision": 0.8437525015623589
+      },
+      "historical_rate": {
+        "rows": 4906,
+        "positives": 3546,
+        "positive_rate": 0.7227884223399919,
+        "brier": 0.24141874480633155,
+        "log_loss": 0.6759755706950292,
+        "average_precision": 0.7227884223399919
+      },
+      "season_rate": {
+        "rows": 4906,
+        "positives": 3546,
+        "positive_rate": 0.7227884223399919,
+        "brier": 0.22171005407816696,
+        "log_loss": 0.6361642348387745,
+        "average_precision": 0.7227884223399919
+      }
+    },
+    "without_known_season": {
+      "logistic": {
+        "rows": 7458,
+        "positives": 3818,
+        "positive_rate": 0.5119334942343792,
+        "brier": 0.2389616883301491,
+        "log_loss": 0.7034159491241468,
+        "average_precision": 0.7388689255776739
+      },
+      "historical_rate": {
+        "rows": 7458,
+        "positives": 3818,
+        "positive_rate": 0.5119334942343792,
+        "brier": 0.24992546423179357,
+        "log_loss": 0.6929982491203245,
+        "average_precision": 0.5119334942343792
+      },
+      "season_rate": {
+        "rows": 7458,
+        "positives": 3818,
+        "positive_rate": 0.5119334942343792,
+        "brier": 0.24987696698455375,
+        "log_loss": 0.6929011219450685,
+        "average_precision": 0.5119334942343792
+      }
+    },
+    "known_publisher_sale": {
+      "logistic": {
+        "rows": 6,
+        "positives": 0,
+        "positive_rate": 0.0,
+        "brier": 0.2129884053774828,
+        "log_loss": 0.6174493841058911,
+        "average_precision": null
+      },
+      "historical_rate": {
+        "rows": 6,
+        "positives": 0,
+        "positive_rate": 0.0,
+        "brier": 0.27057888048852435,
+        "log_loss": 0.7343275143444444,
+        "average_precision": null
+      },
+      "season_rate": {
+        "rows": 6,
+        "positives": 0,
+        "positive_rate": 0.0,
+        "brier": 0.26660206873567155,
+        "log_loss": 0.7263632341981348,
+        "average_precision": null
+      }
+    },
+    "non_overlapping": {
+      "logistic": {
+        "rows": 2513,
+        "positives": 1425,
+        "positive_rate": 0.5670513330680461,
+        "brier": 0.22841331601956708,
+        "log_loss": 0.668791216036075,
+        "average_precision": 0.7664198988852482
+      },
+      "historical_rate": {
+        "rows": 2513,
+        "positives": 1425,
+        "positive_rate": 0.5670513330680461,
+        "brier": 0.24770179322486793,
+        "log_loss": 0.6885484918659301,
+        "average_precision": 0.5670513330680461
+      },
+      "season_rate": {
+        "rows": 2513,
+        "positives": 1425,
+        "positive_rate": 0.5670513330680461,
+        "brier": 0.24113536992797377,
+        "log_loss": 0.6752895996873665,
+        "average_precision": 0.6255491256482204
+      }
+    }
+  },
+  "inputs": {
+    "sha256": "67cbeba1f22f93f4e24498996f4210e41adea5502dbe67e15bb0eea9b1feb80e",
+    "source_timezone": "UTC",
+    "date_shift": 0,
+    "calendar_sha256": "3fa210a4752c7368f923b8782dfed973ca8f91b2b4e8ffd2d3c7a7ba179df00e",
+    "forecast_timezone": "Europe/Berlin"
+  },
+  "seed": 42,
+  "calendar": {
+    "entries": 30,
+    "seasonal_events": 24,
+    "publisher_events": 6,
+    "first_known": "2014-09-11",
+    "last_known": "2026-04-30"
+  }
+}
