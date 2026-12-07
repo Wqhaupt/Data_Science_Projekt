@@ -1,0 +1,17 @@
+feature,coefficient
+numeric__observation_days,0.02070945468114728
+numeric__regular_price_eur,0.28034062421537476
+numeric__current_discount_pct,-0.08746122309498072
+numeric__active_candidate,-0.6036187910099028
+numeric__days_since_regime_change,-0.08378816263177365
+numeric__days_since_last_start,-0.1329177138085788
+numeric__days_since_last_end,-0.1420656713856184
+numeric__starts_30d,-0.3073234604680069
+numeric__starts_90d,-0.04111792548204739
+numeric__starts_365d,0.5744751420967726
+numeric__last_depth_pct,-0.10175739554107265
+numeric__median_depth_pct,-0.03301142545368581
+numeric__year_sin,-0.43967202056757837
+numeric__year_cos,0.593324379257825
+numeric__year_sin2,-0.8578886562491067
+numeric__year_cos2,0.4587736107488193

@@ -1,0 +1,225 @@
+{
+  "target": "new_sale_starts_within_30_days",
+  "split": {
+    "first": "2012-09-09",
+    "validation": "2022-08-23",
+    "test": "2024-10-10",
+    "last": "2026-11-28"
+  },
+  "blocks": {
+    "train": {
+      "stichtage": 520,
+      "games_with_labels": 99,
+      "usable_rows": 23027,
+      "positives": 11978,
+      "excluded_rows_by_reason": {
+        "before_release": 40224,
+        "crosses_split_boundary": 785,
+        "missing_price_reference": 552,
+        "unresolved_price_drop": 170,
+        "uncertain_price_state": 140,
+        "outside_coverage": 102
+      },
+      "seasonal_rows": 3392
+    },
+    "validation": {
+      "stichtage": 111,
+      "games_with_labels": 120,
+      "usable_rows": 11162,
+      "positives": 6436,
+      "excluded_rows_by_reason": {
+        "before_release": 1515,
+        "crosses_split_boundary": 828,
+        "unresolved_price_drop": 152,
+        "missing_price_reference": 134,
+        "uncertain_price_state": 84
+      },
+      "seasonal_rows": 4734
+    },
+    "test": {
+      "stichtage": 111,
+      "games_with_labels": 125,
+      "usable_rows": 12364,
+      "positives": 7364,
+      "excluded_rows_by_reason": {
+        "incomplete_followup": 870,
+        "unresolved_price_drop": 238,
+        "before_release": 233,
+        "missing_price_reference": 89,
+        "uncertain_price_state": 81
+      },
+      "seasonal_rows": 4906
+    }
+  },
+  "selected": {
+    "variant": "annual_pattern",
+    "C": 0.01,
+    "rows": 11162,
+    "positives": 6436,
+    "positive_rate": 0.5765991757749507,
+    "brier": 0.21444015165544952,
+    "log_loss": 0.617749558735434,
+    "average_precision": 0.7986214640768263
+  },
+  "validation_baselines": {
+    "historical_rate": {
+      "rows": 11162,
+      "positives": 6436,
+      "positive_rate": 0.5765991757749507,
+      "brier": 0.24731659559275287,
+      "log_loss": 0.6877776782192435,
+      "average_precision": 0.5765991757749507
+    },
+    "season_rate": {
+      "rows": 11162,
+      "positives": 6436,
+      "positive_rate": 0.5765991757749507,
+      "brier": 0.23266897050911886,
+      "log_loss": 0.6580844748722982,
+      "average_precision": 0.6841690776114855
+    }
+  },
+  "model_features": [
+    "observation_days",
+    "regular_price_eur",
+    "current_discount_pct",
+    "active_candidate",
+    "days_since_regime_change",
+    "days_since_last_start",
+    "days_since_last_end",
+    "starts_30d",
+    "starts_90d",
+    "starts_365d",
+    "last_depth_pct",
+    "median_depth_pct",
+    "year_sin",
+    "year_cos",
+    "year_sin2",
+    "year_cos2"
+  ],
+  "classification": {
+    "threshold": 0.5,
+    "f1": 0.6593486478627508,
+    "roc_auc": 0.6848053503530689
+  },
+  "test_metrics": {
+    "logistic": {
+      "rows": 12364,
+      "positives": 7364,
+      "positive_rate": 0.5956001294079586,
+      "brier": 0.23554653865214584,
+      "log_loss": 0.6747310346270046,
+      "average_precision": 0.756588142961359
+    },
+    "historical_rate": {
+      "rows": 12364,
+      "positives": 7364,
+      "positive_rate": 0.5956001294079586,
+      "brier": 0.24655002218218852,
+      "log_loss": 0.6862436987843089,
+      "average_precision": 0.5956001294079586
+    },
+    "season_rate": {
+      "rows": 12364,
+      "positives": 7364,
+      "positive_rate": 0.5956001294079586,
+      "brier": 0.23659880222804902,
+      "log_loss": 0.6660553183099251,
+      "average_precision": 0.6568453340164582
+    }
+  },
+  "test_subsets": {
+    "known_season": {
+      "logistic": {
+        "rows": 4906,
+        "positives": 3546,
+        "positive_rate": 0.7227884223399919,
+        "brier": 0.27663113657729116,
+        "log_loss": 0.7769815652489014,
+        "average_precision": 0.8272032107344836
+      },
+      "historical_rate": {
+        "rows": 4906,
+        "positives": 3546,
+        "positive_rate": 0.7227884223399919,
+        "brier": 0.24141874480633155,
+        "log_loss": 0.6759755706950292,
+        "average_precision": 0.7227884223399919
+      },
+      "season_rate": {
+        "rows": 4906,
+        "positives": 3546,
+        "positive_rate": 0.7227884223399919,
+        "brier": 0.2164055925083155,
+        "log_loss": 0.6252288759591669,
+        "average_precision": 0.7227884223399919
+      }
+    },
+    "without_known_season": {
+      "logistic": {
+        "rows": 7458,
+        "positives": 3818,
+        "positive_rate": 0.5119334942343792,
+        "brier": 0.20852038721466087,
+        "log_loss": 0.6074688861648129,
+        "average_precision": 0.7441895408231394
+      },
+      "historical_rate": {
+        "rows": 7458,
+        "positives": 3818,
+        "positive_rate": 0.5119334942343792,
+        "brier": 0.24992546423179357,
+        "log_loss": 0.6929982491203245,
+        "average_precision": 0.5119334942343792
+      },
+      "season_rate": {
+        "rows": 7458,
+        "positives": 3818,
+        "positive_rate": 0.5119334942343792,
+        "brier": 0.24988224107023366,
+        "log_loss": 0.6929116505937575,
+        "average_precision": 0.5119334942343792
+      }
+    },
+    "non_overlapping": {
+      "logistic": {
+        "rows": 2513,
+        "positives": 1425,
+        "positive_rate": 0.5670513330680461,
+        "brier": 0.2358684251421568,
+        "log_loss": 0.6782305430978702,
+        "average_precision": 0.7544118614703085
+      },
+      "historical_rate": {
+        "rows": 2513,
+        "positives": 1425,
+        "positive_rate": 0.5670513330680461,
+        "brier": 0.24770179322486793,
+        "log_loss": 0.6885484918659301,
+        "average_precision": 0.5670513330680461
+      },
+      "season_rate": {
+        "rows": 2513,
+        "positives": 1425,
+        "positive_rate": 0.5670513330680461,
+        "brier": 0.2392440055327352,
+        "log_loss": 0.671409947498137,
+        "average_precision": 0.6255491256482204
+      }
+    }
+  },
+  "inputs": {
+    "sha256": "b52542730ecfa7cf1053c6a8293151ecfe2d6b86a46bc5fb549ab8e3ac8d05e6",
+    "source_timezone": "UTC",
+    "date_shift": 0,
+    "calendar_sha256": "71dd35afd7468fa0cd9250f7c7d48280a36eb4fdc83798f5176aae2bf7c4b7a9",
+    "forecast_timezone": "Europe/Berlin"
+  },
+  "seed": 42,
+  "calendar": {
+    "entries": 51,
+    "seasonal_events": 50,
+    "first_known": "2012-11-21",
+    "last_known": "2026-07-15"
+  }
+}
