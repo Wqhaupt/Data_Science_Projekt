@@ -7,7 +7,7 @@ Dieses Projekt prognostiziert Steam-Rabatte für kostenpflichtige Spiele im EUR-
 1. **Fachliches Verständnis (Business Understanding).** Prognoseziel, Zielgruppe, Zeithorizont und Erfolgskriterien festlegen.
 2. **Datenverständnis (Data Understanding).** Quellen, App-ID-Abdeckung, Preisverläufe und Grenzen der Beobachtung prüfen. Erkenntnisse im Datenbericht festhalten.
 3. **Datenaufbereitung (Data Preparation).** Preise, Rabattlabels, Kalender und Stichtagsmerkmale reproduzierbar erzeugen und mit kleinen Testfällen absichern.
-4. **Modellierung (Modeling).** Trainiere das logistische Grundmodell und die Baselines. Wähle die Regularisierung anhand des Validierungsblocks. Die geplante Regression für die Rabatthöhe folgt als separate Modellstufe.
+4. **Modellierung (Modeling).** Trainiere das logistische Grundmodell, die lineare Regression und die Baselines. Wähle die Regularisierung des logistischen Modells anhand des Validierungsblocks.
 5. **Evaluierung (Evaluation).** Festgelegte Modelle auf dem Testblock bewerten und ihre Eignung für das fachliche Ziel dokumentieren.
 6. **Bereitstellung (Deployment).** Einen lokal ausführbaren Prognoselauf, CSV-Export und eine kurze Anleitung zur Aktualisierung bereitstellen.
 
@@ -22,7 +22,7 @@ Kehre bei Bedarf in die betroffene Phase zurück und dokumentiere die Entscheidu
 ## Modellziel
 
 - Die logistische Regression schätzt pro Steam-App und Stichtag die Wahrscheinlichkeit, dass in den folgenden 30 Kalendertagen ein neuer Rabatt beginnt. Das finale Grundmodell verwendet die Preishistorie des jeweiligen Spiels und vier periodische Merkmale zum Jahresverlauf. Die Prognose gibt die Wahrscheinlichkeit der Regression aus.
-- Die lineare Regression ist die geplante zweite Modellstufe. Bei ihrer Umsetzung wird sie auf tatsächlich positiven Fenstern trainiert und schätzt deren maximale Rabatttiefe. Zusammen mit der Eintrittswahrscheinlichkeit ergibt sich die erwartete maximale Rabatttiefe über alle Fenster.
+- Die lineare Regression ist die zweite Modellstufe. Trainiere sie auf Fenstern, in denen tatsächlich ein neuer Rabatt beginnt. Gib die erwartete maximale Rabatttiefe bei Eintritt eines neuen Rabatts getrennt von dessen Eintrittswahrscheinlichkeit aus.
 - Halte frühere Modellvergleiche und die Entscheidung zur Nachkalibrierung im [Entscheidungsweg](MODEL_PLAN.md#entscheidungsweg-zum-grundmodell) fest.
 
 ## Quelldaten und Zeitbezug

@@ -14,9 +14,10 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from steam_discount.dataset import (
-    HORIZON, HISTORY_FEATURES, SEASONAL_FEATURES, Split, annual_features,
+    DEPTH_TARGET, HORIZON, HISTORY_FEATURES, SEASONAL_FEATURES, Split, annual_features,
     known_season_days, rows_as_of, training_rows,
 )
+from steam_discount.depth import DEPTH_PREDICTION, fit_depth, predict_depth
 from steam_discount.history import DAY
 
 
@@ -146,11 +147,13 @@ def write_report(out, report):
     split, blocks, result = report["split"], report["blocks"], report["test_metrics"]
     selected = report["selected"]
     classification = report["classification"]
+    depth = report["depth"]
     lines = [
-        "# Logistische Regression für Steam-Rabatte",
+        "# Zwei Modellstufen für Steam-Rabatte",
         "",
         "Ziel ist der Beginn mindestens einer bestätigten Preisaktion an Tag 1 bis 30.",
         "Die Bewertung verwendet aus SteamDB-Preisverläufen abgeleitete Labels.",
+        "Die lineare Regression schätzt die höchste Rabatttiefe im selben Fenster unter der Annahme eines neuen Rabattstarts.",
         "Das Modell verwendet die Preishistorie und die Position im Jahresverlauf. "
         "Der Sale-Kalender liefert die saisonabhängige Baseline und die Vergleichsgruppen.",
         "Die früheren Modellvergleiche und die Prüfung der Nachkalibrierung stehen "
@@ -171,7 +174,7 @@ def write_report(out, report):
         )
     lines += [
         "",
-        "## Historischer Backtest",
+        "## Historischer Backtest der Rabattwahrscheinlichkeit",
         "",
         f"Für `{selected['variant']}` ergab die Modellauswahl mit `C={selected['C']}` "
         f"den niedrigsten Brier Score ({selected['brier']:.4f}).",
@@ -192,6 +195,25 @@ def write_report(out, report):
         "Die Kalibrierung ist in `calibration.png` dargestellt.",
         f"Der F1-Score bei einem Schwellenwert von {classification['threshold']:.0%} beträgt {classification['f1']:.4f}.",
         f"Die ROC-AUC beträgt {classification['roc_auc']:.4f}. [ROC-Kurve](roc.png)",
+        "",
+        "## Historischer Backtest der Rabatthöhe",
+        "",
+        f"Die lineare Regression wurde auf {depth['positive_rows']['train']} bestätigten positiven Fenstern trainiert.",
+        f"Die Fehler stammen aus {depth['positive_rows']['test']} positiven Testfenstern und sind in Prozentpunkten angegeben.",
+        "",
+        "| Modell | MAE ↓ | RMSE ↓ |",
+        "| --- | ---: | ---: |",
+    ]
+    for key, name in (("linear", "Lineare Regression"), ("training_median", "Trainingsmedian"),
+                      ("last_confirmed", "Letzte bekannte Rabatthöhe")):
+        scores = depth["test_metrics"][key]
+        lines.append(f"| {name} | {scores['mae_pp']:.2f} | {scores['rmse_pp']:.2f} |")
+    lines += [
+        "",
+        f"{depth['raw_outside_bounds']['test']} Rohprognosen im Test lagen außerhalb von 0 bis 100 %. "
+        "Der Export begrenzt die ausgegebene Schätzung auf diesen Bereich.",
+        "Die Auswertung mit und ohne bekannten Saisontermin steht in `metrics.json`. "
+        "[Rabatthöhen und Vorhersagefehler je Testfenster](depth_test_predictions.csv)",
         "",
         "## Grenzen",
         "",
@@ -269,12 +291,14 @@ def fit(games, histories, events, audit, out, inputs):
         }
         for key, mask in slices.items()
     }
+    depth_model, depth_report = fit_depth(train, validation, test, MODEL_FEATURES, out)
     report = {
         "target": "new_sale_starts_within_30_days",
         "split": {"first": split.first, "validation": split.validation, "test": split.test, "last": split.last},
         "blocks": blocks, "selected": best, "validation_baselines": validator,
         "model_features": MODEL_FEATURES,
         "classification": classification,
+        "depth": depth_report,
         "test_metrics": tests, "test_subsets": subsets, "inputs": inputs, "seed": SEED,
         "calendar": {
             "entries": len(events),
@@ -292,7 +316,7 @@ def fit(games, histories, events, audit, out, inputs):
         for app_id, timeline in histories.items() for entry in timeline.episodes
     ]
     pd.DataFrame(episodes).to_csv(out / "price_episodes.csv", index=False)
-    raw[["app_id", "as_of_date", "block", "label", "label_status", "label_available_at"]].to_csv(
+    raw[["app_id", "as_of_date", "block", "label", "label_status", "label_available_at", DEPTH_TARGET]].to_csv(
         out / "labels.csv", index=False,
     )
     write_json(out / "data_audit.json", audit)
@@ -305,14 +329,22 @@ def fit(games, histories, events, audit, out, inputs):
         "coefficient": winner.named_steps["logistic"].coef_[0],
     }).to_csv(out / "coefficients.csv", index=False)
     write_report(out, report)
-    joblib.dump({"model": winner, "report": report}, out / "logistic.joblib")
+    joblib.dump({"model": winner, "depth_model": depth_model, "report": report}, out / "logistic.joblib")
     return report
+
+
+def forecast_scores(bundle, frame):
+    scores = pd.DataFrame({"discount_probability_30d": bundle["model"].predict_proba(frame)[:, 1]}, index=frame.index)
+    if bundle.get("depth_model") is not None:
+        scores[DEPTH_PREDICTION] = predict_depth(bundle["depth_model"], frame)[DEPTH_PREDICTION]
+    return scores.to_dict("records")
 
 
 def forecast(bundle, games, histories, day, out, *, reference_overrides=None, scenario_day=None, events=()):
     latest = day is None
     overrides = (reference_overrides or {}) if latest else {}
     model_available = bundle["report"]["split"]["test"]
+    has_depth = bundle.get("depth_model") is not None
     if scenario_day is not None:
         if not latest or any(timeline.end > scenario_day for timeline in histories.values()):
             raise ValueError("Das Szenario muss am oder nach den zugrunde liegenden Datenstichtagen liegen.")
@@ -326,6 +358,8 @@ def forecast(bundle, games, histories, day, out, *, reference_overrides=None, sc
             "app_id": app_id, "name": game.name, "as_of_date": as_of_date,
             "discount_probability_30d": None, "status": "missing_history",
         }
+        if has_depth:
+            row[DEPTH_PREDICTION] = None
         if latest:
             row.update(
                 coverage_basis="latest_observation" if as_of_date else None,
@@ -345,6 +379,8 @@ def forecast(bundle, games, histories, day, out, *, reference_overrides=None, sc
                 scenario_discount_probability_30d=None,
                 scenario_delta_pp=None,
             )
+            if has_depth:
+                row[f"scenario_{DEPTH_PREDICTION}"] = None
         if as_of_date is not None:
             if as_of_date < model_available:
                 row["status"] = "before_model_available"
@@ -376,19 +412,19 @@ def forecast(bundle, games, histories, day, out, *, reference_overrides=None, sc
                     )
         if candidates:
             observed = pd.DataFrame(candidates)
-            scores = bundle["model"].predict_proba(observed)[:, 1]
+            scores = forecast_scores(bundle, observed)
             for candidate, score in zip(candidates, scores):
-                rows[candidate["app_id"]].update(discount_probability_30d=score, status="ok")
+                rows[candidate["app_id"]].update(score, status="ok")
             if scenario_day is not None:
-                scenario_scores = bundle["model"].predict_proba(observed.assign(**scenario_annual))[:, 1]
+                scenario_scores = forecast_scores(bundle, observed.assign(**scenario_annual))
                 baseline_sale_days = known_season_days(events, origin)
                 scenario_sale_days = known_season_days(events, scenario_day, known_through=origin)
                 for candidate, base, later in zip(candidates, scores, scenario_scores):
                     rows[candidate["app_id"]].update(
                         baseline_steamwide_sale_days=baseline_sale_days,
                         scenario_steamwide_sale_days=scenario_sale_days,
-                        scenario_discount_probability_30d=later,
-                        scenario_delta_pp=100 * (later - base),
+                        scenario_delta_pp=100 * (later["discount_probability_30d"] - base["discount_probability_30d"]),
+                        **{f"scenario_{key}": value for key, value in later.items()},
                     )
             count += len(candidates)
 

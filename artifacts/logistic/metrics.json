@@ -102,6 +102,90 @@
     "f1": 0.6593486478627508,
     "roc_auc": 0.6848053503530689
   },
+  "depth": {
+    "target": "observed_discount_depth_pct",
+    "model": "ordinary_least_squares",
+    "positive_rows": {
+      "train": 11978,
+      "validation": 6436,
+      "test": 7364
+    },
+    "training_median_pct": 60.02000666888963,
+    "validation_metrics": {
+      "linear": {
+        "rows": 6436,
+        "mae_pp": 4.462850531311103,
+        "rmse_pp": 7.425128029602207
+      },
+      "training_median": {
+        "rows": 6436,
+        "mae_pp": 16.51177861689162,
+        "rmse_pp": 19.53488898130108
+      },
+      "last_confirmed": {
+        "rows": 6436,
+        "mae_pp": 3.8627623173485155,
+        "rmse_pp": 9.277773087162219
+      }
+    },
+    "test_metrics": {
+      "linear": {
+        "rows": 7364,
+        "mae_pp": 4.88719133442465,
+        "rmse_pp": 8.366536945442439
+      },
+      "training_median": {
+        "rows": 7364,
+        "mae_pp": 17.807131418054166,
+        "rmse_pp": 20.485066432627633
+      },
+      "last_confirmed": {
+        "rows": 7364,
+        "mae_pp": 4.018755216491995,
+        "rmse_pp": 9.4902139526158
+      }
+    },
+    "raw_outside_bounds": {
+      "validation": 0,
+      "test": 0
+    },
+    "test_subsets": {
+      "known_season": {
+        "linear": {
+          "rows": 3546,
+          "mae_pp": 4.803064974926534,
+          "rmse_pp": 7.907595648714623
+        },
+        "training_median": {
+          "rows": 3546,
+          "mae_pp": 18.137388110557872,
+          "rmse_pp": 20.65548472437065
+        },
+        "last_confirmed": {
+          "rows": 3546,
+          "mae_pp": 3.9363243521556237,
+          "rmse_pp": 9.273729313221967
+        }
+      },
+      "without_known_season": {
+        "linear": {
+          "rows": 3818,
+          "mae_pp": 4.965324406918188,
+          "rmse_pp": 8.771300841789662
+        },
+        "training_median": {
+          "rows": 3818,
+          "mae_pp": 17.500402703643967,
+          "rmse_pp": 20.325509235157604
+        },
+        "last_confirmed": {
+          "rows": 3818,
+          "mae_pp": 4.095313583421481,
+          "rmse_pp": 9.686943579869055
+        }
+      }
+    }
+  },
   "test_metrics": {
     "logistic": {
       "rows": 12364,
@@ -209,10 +293,10 @@
     }
   },
   "inputs": {
-    "sha256": "b52542730ecfa7cf1053c6a8293151ecfe2d6b86a46bc5fb549ab8e3ac8d05e6",
+    "sha256": "634c96d54b12c5c72e03b8242584910e7c39ba4fa228607e50d676f5a0267504",
     "source_timezone": "UTC",
     "date_shift": 0,
-    "calendar_sha256": "71dd35afd7468fa0cd9250f7c7d48280a36eb4fdc83798f5176aae2bf7c4b7a9",
+    "calendar_sha256": "108358ba203c7634c0f8615a9f44f3d39d79c02bd3ca4e6fb714a8dd7e0dac6e",
     "forecast_timezone": "Europe/Berlin"
   },
   "seed": 42,

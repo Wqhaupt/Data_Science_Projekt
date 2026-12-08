@@ -12,6 +12,7 @@ from steam_discount.history import DAY, MINIMUM_DISCOUNT_PCT
 
 HORIZON = 30
 CONFIRMATION = 21
+DEPTH_TARGET = "observed_discount_depth_pct"
 SEASONS = ("spring", "summer", "autumn", "winter")
 HISTORY_FEATURES = [
     "observation_days", "regular_price_eur", "current_discount_pct", "active_candidate",
@@ -139,22 +140,39 @@ def history_features(timeline, day, reference_override=None):
     }
 
 
-def label_window(timeline, day):
+def _label_and_sales(timeline, day):
     horizon_end = day + HORIZON * DAY
     deadline = horizon_end + CONFIRMATION * DAY
     if deadline > timeline.end:
-        return None, deadline, "incomplete_followup"
+        return None, deadline, "incomplete_followup", []
     start_offset = (day - timeline.start).days + 1
     window = timeline.states[start_offset:start_offset + HORIZON]
     if len(window) != HORIZON or any(state.price is None or state.reference is None for state in window):
-        return None, deadline, "uncertain_price_state"
+        return None, deadline, "uncertain_price_state", []
     starters = [episode for episode in timeline.episodes if day < episode.start <= horizon_end]
     if any(
         episode.status not in {"sale", "permanent"} or episode.known > deadline
         for episode in starters
     ):
-        return None, deadline, "unresolved_price_drop"
-    return int(any(episode.status == "sale" for episode in starters)), deadline, "ok"
+        return None, deadline, "unresolved_price_drop", []
+    sales = [episode for episode in starters if episode.status == "sale"]
+    return int(bool(sales)), deadline, "ok", sales
+
+
+def label_window(timeline, day):
+    label, deadline, status, _ = _label_and_sales(timeline, day)
+    return label, deadline, status
+
+
+def _window_depth(timeline, day, sales):
+    depths = []
+    end_exclusive = day + (HORIZON + 1) * DAY
+    for sale in sales:
+        start = (sale.start - timeline.start).days
+        stop = (min(sale.end, end_exclusive) - timeline.start).days
+        lowest = min(state.price for state in timeline.states[start:stop])
+        depths.append(100 * (sale.reference - lowest) / sale.reference)
+    return max(depths, default=None)
 
 
 def rows_as_of(games, histories, day, with_labels=False, *, reference_overrides=None):
@@ -181,8 +199,10 @@ def rows_as_of(games, histories, day, with_labels=False, *, reference_overrides=
         unavailable[app_id] = {**base, "status": status}
     if with_labels:
         for app_id, row in available.items():
-            label, deadline, status = label_window(histories[app_id], day)
+            timeline = histories[app_id]
+            label, deadline, status, sales = _label_and_sales(timeline, day)
             row.update(label=label, label_available_at=deadline, label_status=status)
+            row[DEPTH_TARGET] = _window_depth(timeline, day, sales)
     return available, unavailable
 
 
@@ -226,6 +246,7 @@ def training_rows(games, histories, events, split):
         for row in available.values():
             if row["label"] is not None and not split.label_in_block(block, row["label_available_at"]):
                 row.update(label=None, label_status="crosses_split_boundary")
+                row[DEPTH_TARGET] = None
             yield block, {**row, "season_days": season_days}
         for row in unavailable.values():
-            yield block, {**row, "label": None, "label_status": row["status"]}
+            yield block, {**row, "label": None, "label_status": row["status"], DEPTH_TARGET: None}
