@@ -13,6 +13,9 @@ from steam_discount.history import load_games, load_histories
 from steam_discount.logistic import MODEL_FEATURES, fit, forecast, write_json
 
 
+DEFAULT_OUTPUT_DIR = Path("artifacts/logistic")
+
+
 def digest(paths, root):
     combined = hashlib.sha256()
     for path in sorted(paths):
@@ -28,11 +31,11 @@ def main():
     parser.add_argument("--date-shift", type=int, choices=(-1, 0, 1), default=None)
     commands = parser.add_subparsers(dest="command", required=True)
     audit_cmd = commands.add_parser("audit")
-    audit_cmd.add_argument("--out", type=Path, default=Path("artifacts/logistic/data_audit.json"))
+    audit_cmd.add_argument("--out", type=Path, default=DEFAULT_OUTPUT_DIR / "data_audit.json")
     train_cmd = commands.add_parser("train", help="Rabattwahrscheinlichkeit und Rabatthöhe trainieren")
-    train_cmd.add_argument("--out", type=Path, default=Path("artifacts/logistic"))
+    train_cmd.add_argument("--out", type=Path, default=DEFAULT_OUTPUT_DIR)
     predict_cmd = commands.add_parser("predict")
-    predict_cmd.add_argument("--model", type=Path, default=Path("artifacts/logistic/logistic.joblib"))
+    predict_cmd.add_argument("--model", type=Path, default=DEFAULT_OUTPUT_DIR / "logistic.joblib")
     origin = predict_cmd.add_mutually_exclusive_group(required=True)
     origin.add_argument("--as-of", type=date.fromisoformat, help="Gemeinsamer, vollstaendig abgedeckter Stichtag")
     origin.add_argument("--latest", action="store_true", help="Je Spiel den letzten beobachteten Preisstand verwenden")
@@ -85,19 +88,20 @@ def main():
             "depth_test_metrics": report["depth"]["test_metrics"],
         }, indent=2))
         print(f"Ausgabe: {args.out}")
-    else:
-        filename = "forecast_latest.csv" if latest else "forecast.csv"
-        if args.scenario_as_of is not None:
-            filename = f"forecast_scenario_{args.scenario_as_of}.csv"
-        output = args.out or Path("artifacts/logistic") / filename
-        overrides = load_reference_overrides(args.data / "regular_price_overrides.csv") if latest else {}
-        events = load_calendar(calendar) if args.scenario_as_of is not None else ()
-        count = forecast(
-            bundle, games, histories, args.as_of, output,
-            reference_overrides=overrides, scenario_day=args.scenario_as_of, events=events,
-        )
-        origin_text = "mit individuellem Datenstichtag" if latest else f"fuer {args.as_of}"
-        print(f"{count}/{len(games)} Prognosen {origin_text}. Ausgabe: {output}")
+        return
+
+    filename = "forecast_latest.csv" if latest else "forecast.csv"
+    if args.scenario_as_of is not None:
+        filename = f"forecast_scenario_{args.scenario_as_of}.csv"
+    output = args.out or DEFAULT_OUTPUT_DIR / filename
+    overrides = load_reference_overrides(args.data / "regular_price_overrides.csv") if latest else {}
+    events = load_calendar(calendar) if args.scenario_as_of is not None else ()
+    count = forecast(
+        bundle, games, histories, args.as_of, output,
+        reference_overrides=overrides, scenario_day=args.scenario_as_of, events=events,
+    )
+    origin_text = "mit individuellem Datenstichtag" if latest else f"fuer {args.as_of}"
+    print(f"{count}/{len(games)} Prognosen {origin_text}. Ausgabe: {output}")
 
 
 if __name__ == "__main__":

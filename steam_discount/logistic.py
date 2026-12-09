@@ -23,6 +23,7 @@ from steam_discount.history import DAY
 
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt
+from matplotlib.ticker import MultipleLocator, PercentFormatter
 
 
 SEED = 42
@@ -76,31 +77,54 @@ def baseline_predictions(baselines, frame):
 
 
 def plot_calibration(path, predictions):
-    # Equal-width bins are shared between the logistic model and both baselines.
-    results = []
     edges = np.linspace(0, 1, 11)
-    fig, ax = plt.subplots(figsize=(6.4, 4.5), layout="constrained")
-    ax.plot([0, 1], [0, 1], color="0.55", linestyle="--", label="Ideale Kalibrierung")
-    for column, name in (
-        ("discount_probability_30d", "Logistische Regression"),
-        ("historical_rate", "Historische Rabattquote"),
-        ("season_rate", "Saisonabhängige Quote"),
-    ):
-        groups = pd.cut(predictions[column], bins=edges, include_lowest=True)
-        points = predictions.groupby(groups, observed=True).agg(
-            mean_probability=(column, "mean"), actual_rate=("label", "mean"), rows=("label", "size"),
-        )
-        ax.plot(points["mean_probability"], points["actual_rate"], marker="o", label=name)
-        results.append(points.assign(model=column).reset_index(names="bin"))
-    ax.set(
-        title="Kalibrierung im historischen Backtest",
-        xlabel="Mittlere prognostizierte Wahrscheinlichkeit",
-        ylabel="Beobachteter Rabattanteil", xlim=(0, 1), ylim=(0, 1),
+    probability = "discount_probability_30d"
+    groups = pd.cut(predictions[probability], bins=edges, include_lowest=True)
+    logistic = predictions.groupby(groups, observed=True).agg(
+        mean_probability=(probability, "mean"), actual_rate=("label", "mean"), rows=("label", "size"),
+    ).reset_index(names="bin").assign(model=probability)
+
+    # Each baseline is evaluated on the test windows that receive its quoted probability.
+    historical = pd.DataFrame([{
+        "bin": "Alle Testfenster",
+        "mean_probability": predictions["historical_rate"].mean(),
+        "actual_rate": predictions["label"].mean(),
+        "rows": len(predictions),
+        "model": "historical_rate",
+    }])
+    season_names = {False: "ohne bekannten Saisontermin", True: "mit bekanntem Saisontermin"}
+    season = predictions.groupby(predictions["season_days"].gt(0)).agg(
+        mean_probability=("season_rate", "mean"), actual_rate=("label", "mean"), rows=("label", "size"),
     )
-    ax.legend(loc="upper left")
-    fig.savefig(path / "calibration.png", dpi=160)
+
+    fig, ax = plt.subplots(figsize=(9, 5.4), layout="constrained")
+    ax.set_axisbelow(True)
+    ax.grid(which="major", color="#dce4ee", linewidth=0.8)
+    ax.grid(which="minor", color="#edf1f6", linewidth=0.5)
+    ax.plot([0, 1], [0, 1], color="#758699", linestyle="--", label="Ideale Kalibrierung")
+    ax.plot(logistic["mean_probability"], logistic["actual_rate"], marker="o", color="#1565a7",
+            label="Logistische Regression")
+    ax.scatter(historical["mean_probability"], historical["actual_rate"], marker="D", s=70,
+               color="#a84a1e", zorder=4, label="Historische Baseline")
+    for has_season, point in season.iterrows():
+        ax.scatter(point["mean_probability"], point["actual_rate"], marker="s" if has_season else "P",
+                   s=82, color="#74419b", zorder=4, label=f"Saison-Baseline {season_names[has_season]}")
+    ax.set(title="Kalibrierung im historischen Backtest", xlim=(0, 1), ylim=(0, 1))
+    ax.set_xlabel("Mittlere vorhergesagte Wahrscheinlichkeit\nfür einen Rabattstart",
+                  fontsize=13, fontweight="semibold", labelpad=9)
+    ax.set_ylabel("Beobachteter Anteil der Testfenster\nmit Rabattstart",
+                  fontsize=13, fontweight="semibold", labelpad=9)
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.set_major_locator(MultipleLocator(0.10))
+        axis.set_minor_locator(MultipleLocator(0.05))
+        axis.set_major_formatter(PercentFormatter(1, decimals=0))
+    ax.tick_params(axis="both", which="major", labelsize=9.5, length=4, pad=4)
+    ax.tick_params(axis="both", which="minor", length=2.5)
+    ax.legend(loc="upper left", fontsize=9)
+    fig.savefig(path / "calibration.png", dpi=220)
     plt.close(fig)
-    pd.concat(results).to_csv(path / "calibration.csv", index=False)
+    season = season.rename(index=season_names).reset_index(names="bin").assign(model="season_rate")
+    pd.concat([logistic, historical, season], ignore_index=True).to_csv(path / "calibration.csv", index=False)
 
 
 def evaluate_classification(path, predictions):
@@ -257,7 +281,7 @@ def fit(games, histories, events, audit, out, inputs):
         if best is None or (candidate["brier"], candidate["log_loss"]) < (best["brier"], best["log_loss"]):
             best, winner = candidate, pipeline
 
-    validator = {
+    validation_baselines = {
         key: metrics(validation["label"], scores)
         for key, scores in baseline_predictions(baselines, validation).items()
     }
@@ -266,12 +290,14 @@ def fit(games, histories, events, audit, out, inputs):
     for key, scores in baseline_predictions(baselines, test).items():
         test_predictions[key] = scores
     classification = evaluate_classification(out, test_predictions)
-    tests = {
-        "logistic": metrics(test["label"], test_predictions["discount_probability_30d"]),
-        **{
-            key: metrics(test["label"], test_predictions[key])
-            for key in ("historical_rate", "season_rate")
-        },
+    score_columns = {
+        "logistic": "discount_probability_30d",
+        "historical_rate": "historical_rate",
+        "season_rate": "season_rate",
+    }
+    test_metrics = {
+        model: metrics(test_predictions["label"], test_predictions[column])
+        for model, column in score_columns.items()
     }
     first_test_origin = min(test_predictions["as_of_date"])
     nonoverlap = ((test_predictions["as_of_date"] - first_test_origin).map(lambda delta: delta.days) % 35) == 0
@@ -282,12 +308,8 @@ def fit(games, histories, events, audit, out, inputs):
     }
     subsets = {
         key: {
-            model: metrics(test_predictions.loc[mask, "label"], test_predictions.loc[mask, score])
-            for model, score in (
-                ("logistic", "discount_probability_30d"),
-                ("historical_rate", "historical_rate"),
-                ("season_rate", "season_rate"),
-            )
+            model: metrics(test_predictions.loc[mask, "label"], test_predictions.loc[mask, column])
+            for model, column in score_columns.items()
         }
         for key, mask in slices.items()
     }
@@ -295,11 +317,11 @@ def fit(games, histories, events, audit, out, inputs):
     report = {
         "target": "new_sale_starts_within_30_days",
         "split": {"first": split.first, "validation": split.validation, "test": split.test, "last": split.last},
-        "blocks": blocks, "selected": best, "validation_baselines": validator,
+        "blocks": blocks, "selected": best, "validation_baselines": validation_baselines,
         "model_features": MODEL_FEATURES,
         "classification": classification,
         "depth": depth_report,
-        "test_metrics": tests, "test_subsets": subsets, "inputs": inputs, "seed": SEED,
+        "test_metrics": test_metrics, "test_subsets": subsets, "inputs": inputs, "seed": SEED,
         "calendar": {
             "entries": len(events),
             "seasonal_events": len({event.event_id for event in events}),

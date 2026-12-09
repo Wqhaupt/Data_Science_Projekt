@@ -13,11 +13,7 @@ Dieses Projekt prognostiziert Steam-Rabatte für kostenpflichtige Spiele im EUR-
 
 Kehre bei Bedarf in die betroffene Phase zurück und dokumentiere die Entscheidung. Wenn Ergebnisse des Abschlusstests zur Modellüberarbeitung führen, plane für die nächste abschließende Bewertung einen neuen, bisher ungenutzten späteren Zeitraum ein.
 
-## Kursvorgaben
-
-- Verwende das Anforderungsblatt als Maßstab für Prüfungsleistung und Abgabe. Nutze das Vorlesungsskript als methodische Referenz. Der [Abschnitt zur Prüfungsleistung](MODEL_PLAN.md#prüfungsleistung-und-abgabe) enthält Formate, Frist und Abgabecheckliste.
-- Halte für jede CRISP-DM-Phase Entscheidungen, Ergebnisse, Schwierigkeiten und Belege für die Ausarbeitung fest. Führe den Machine Learning Canvas anhand der Vorlage aus dem Vorlesungsskript und aktualisiere ihn mit den Projektergebnissen.
-- Der chronologische 70/15/15-Split gilt für diese Zeitreihen. Übertrage aus dem Skript die Trennung von Training, Modellauswahl und Abschlusstest sowie die Regeln gegen Data Leakage auf diesen Split.
+Halte die Entscheidungen, Ergebnisse und Grenzen jeder Phase im Umsetzungsplan und im Daten- oder Backtest-Bericht fest.
 
 ## Modellziel
 
